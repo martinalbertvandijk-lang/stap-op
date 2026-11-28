@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stap op! — Centraal scherm</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1400px; margin: 0 auto; padding: 28px; }
+  .lobby { text-align: center; padding-top: 8vh; }
+  .code {
+    font-size: clamp(3.5rem, 12vw, 8rem);
+    font-weight: 800;
+    letter-spacing: .18em;
+    color: var(--accent);
+    margin: 18px 0;
+  }
+  .hint { color: var(--muted); font-size: 1.1rem; }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 22px; }
+  .player-card {
+    background: var(--panel);
+    border-radius: var(--radius);
+    padding: 18px;
+    border: 2px solid transparent;
+  }
+  .player-card.turn { border-color: var(--accent); box-shadow: 0 0 24px rgba(255,183,3,.25); }
+  .player-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .player-name { font-size: 1.35rem; font-weight: 700; }
+  .km-total { font-size: 1.9rem; font-weight: 800; color: var(--accent); }
+  .km-total small { font-size: 1rem; color: var(--muted); font-weight: 600; }
+  .status { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; min-height: 26px; }
+  .dist-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .dist {
+    background: var(--panel2);
+    border-radius: 10px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+  .dist .label { font-size: .8rem; color: var(--muted); }
+  .dist .value { font-size: 1.25rem; font-weight: 800; }
+  .dist.done { outline: 2px solid var(--good); }
+  .progress { height: 8px; background: var(--panel2); border-radius: 999px; margin-top: 12px; overflow: hidden; }
+  .progress > div { height: 100%; background: linear-gradient(90deg, #2f9e5b, var(--good)); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .turnline { font-size: 1.3rem; font-weight: 700; }
+  .turnline b { color: var(--accent); }
+  button {
+    background: var(--accent); color: #241a04; border: none;
+    border-radius: 999px; padding: 12px 26px; font-size: 1.05rem; font-weight: 700; cursor: pointer;
+  }
+  button.secondary { background: var(--panel2); color: var(--text); }
+  #log { margin-top: 22px; background: var(--panel); border-radius: var(--radius); padding: 16px 20px; }
+  #log div { padding: 3px 0; color: var(--muted); }
+  #log div:last-child { color: var(--text); font-weight: 600; }
+  .winner-banner {
+    position: fixed; inset: 0; background: rgba(10,14,22,.92);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 40;
+  }
+  .winner-banner h2 { font-size: clamp(3rem, 10vw, 7rem); color: var(--accent); }
+  .winner-banner p { font-size: 1.5rem; color: var(--muted); margin-top: 12px; }
+  .piles { margin-top: 22px; display: flex; gap: 14px; color: var(--muted); font-size: 1rem; }
+  .piles b { color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <h1>🚲 Stap op!</h1>
+    <div class="turnline" id="turnline"></div>
+    <div>
+      <button id="startBtn" class="hidden">Start het spel</button>
+      <button id="restartBtn" class="secondary hidden">Nieuw spel</button>
+    </div>
+  </div>
+
+  <section id="lobby" class="lobby">
+    <p class="hint">Spelers: ga met je telefoon naar dit adres en voer deze code in</p>
+    <div class="code" id="roomCode">— — — —</div>
+    <p class="hint" id="joinedList">Wachten op spelers… (2 tot 4 spelers)</p>
+  </section>
+
+  <section id="board" class="hidden">
+    <div class="players" id="players"></div>
+    <div class="piles" id="piles"></div>
+  </section>
+
+  <section id="log" class="hidden"></section>
+</main>
+
+<div class="winner-banner hidden" id="winnerBanner">
+  <h2 id="winnerName"></h2>
+  <p>heeft precies 100 km gefietst! 🎉</p>
+  <button id="bannerRestart" style="margin-top:30px">Nieuw spel</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/ui.js"></script>
+<script>
+  const socket = io();
+  let lastState = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  socket.on('state', (msg) => {
+    lastState = msg;
+    render(msg);
+  });
+
+  socket.on('error', (e) => showToast(e.message));
+
+  socket.on('connect', () => socket.emit('tv:join', {}));
+
+  $('startBtn').addEventListener('click', () => socket.emit('game:start'));
+  $('restartBtn').addEventListener('click', () => socket.emit('game:restart'));
+  $('bannerRestart').addEventListener('click', () => {
+    $('winnerBanner').classList.add('hidden');
+    socket.emit('game:restart');
+  });
+
+  function render(msg) {
+    $('roomCode').textContent = msg.room || '— — — —';
+    $('joinedList').textContent = msg.playersJoined.length
+      ? 'Spelers: ' + msg.playersJoined.join(', ') + ' — wacht tot iedereen er is…'
+      : 'Wachten op spelers… (2 tot 4 spelers)';
+
+    const showBoard = msg.started && msg.state;
+    $('lobby').classList.toggle('hidden', showBoard);
+    $('board').classList.toggle('hidden', !showBoard);
+    $('log').classList.toggle('hidden', !showBoard);
+    $('startBtn').classList.toggle('hidden', msg.started || msg.playersJoined.length < 2);
+    $('restartBtn').classList.toggle('hidden', !msg.started);
+
+    if (!showBoard) return;
+
+    const st = msg.state;
+    $('turnline').innerHTML = st.phase === 'finished'
+      ? 'Spel afgelopen — <b>' + st.winner + '</b> wint!'
+      : 'Aan de beurt: <b>' + (st.players[st.turn] ? st.players[st.turn].name : '?') + '</b>';
+
+    const grid = $('players');
+    grid.innerHTML = '';
+    for (const p of st.players) {
+      const card = document.createElement('div');
+      card.className = 'player-card' + (p.isTurn ? ' turn' : '');
+
+      const head = document.createElement('div');
+      head.className = 'player-head';
+      const nm = document.createElement('div');
+      nm.className = 'player-name';
+      nm.textContent = p.name + (p.isTurn ? ' 🚴' : '');
+      const km = document.createElement('div');
+      km.className = 'km-total';
+      km.innerHTML = p.total + ' <small>/ 100 km</small>';
+      head.append(nm, km);
+
+      const status = document.createElement('div');
+      status.className = 'status';
+      status.appendChild(badge(p.stapopOpen ? 'Stap op ✓' : 'geen Stap op', p.stapopOpen ? 'on' : 'off'));
+      if (p.windTop === 'meewind') status.appendChild(badge('💨 Wind mee', 'wind'));
+      if (p.windTop === 'tegenwind') status.appendChild(badge('🌪 Tegenwind', 'off'));
+      if (p.hazard === 'lekkeband') status.appendChild(badge('🔧 Lekke band', 'off'));
+      if (p.hazard === 'overweg') status.appendChild(badge('🚧 Gesloten overweg', 'off'));
+      if (p.hazard === 'jeugdherberg') status.appendChild(badge('🛏 Jeugdherberg', 'off'));
+      status.appendChild(badge('🃏 ' + p.handCount + ' kaarten', 'wind'));
+
+      const dist = document.createElement('div');
+      dist.className = 'dist-grid';
+      for (const [card, max] of [['km5', 8], ['km6', 4], ['km8', 2], ['km10', 2]]) {
+        const d = document.createElement('div');
+        d.className = 'dist' + (p.distances[card] >= max ? ' done' : '');
+        d.innerHTML = '<div class="label">' + card.slice(2) + ' km</div><div class="value">' + p.distances[card] + '/' + max + '</div>';
+        dist.appendChild(d);
+      }
+
+      const prog = document.createElement('div');
+      prog.className = 'progress';
+      const fill = document.createElement('div');
+      fill.style.width = Math.min(100, p.total) + '%';
+      prog.appendChild(fill);
+
+      card.append(head, status, dist, prog);
+      grid.appendChild(card);
+    }
+
+    $('piles').innerHTML =
+      'Trekstapel: <b>' + st.drawPileCount + '</b> kaarten &nbsp;·&nbsp; ' +
+      'Aflegstapel bovenop: <b>' + (st.discardTop ? CARD_NAMES[st.discardTop] : '—') + '</b>';
+
+    const logEl = $('log');
+    logEl.innerHTML = '';
+    for (const line of st.log) {
+      const d = document.createElement('div');
+      d.textContent = line;
+      logEl.appendChild(d);
+    }
+    logEl.scrollTop = logEl.scrollHeight;
+
+    $('winnerBanner').classList.toggle('hidden', st.phase !== 'finished');
+    if (st.phase === 'finished') $('winnerName').textContent = '🏆 ' + st.winner;
+  }
+
+  function badge(text, cls) {
+    const b = document.createElement('span');
+    b.className = 'badge ' + cls;
+    b.textContent = text;
+    return b;
+  }
+</script>
+</body>
+</html>
