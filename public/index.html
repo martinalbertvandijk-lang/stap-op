@@ -77,6 +77,7 @@
     <p class="hint">Spelers: ga met je telefoon naar dit adres en voer deze code in</p>
     <div class="code" id="roomCode">— — — —</div>
     <p class="hint" id="joinedList">Wachten op spelers… (2 tot 4 spelers)</p>
+    <button id="botBtn" style="margin-top:22px">🤖 Robot toevoegen</button>
   </section>
 
   <section id="board" class="hidden">
@@ -111,6 +112,7 @@
   socket.on('connect', () => socket.emit('tv:join', {}));
 
   $('startBtn').addEventListener('click', () => socket.emit('game:start'));
+  $('botBtn').addEventListener('click', () => socket.emit('bot:add'));
   $('restartBtn').addEventListener('click', () => socket.emit('game:restart'));
   $('bannerRestart').addEventListener('click', () => {
     $('winnerBanner').classList.add('hidden');
@@ -119,9 +121,7 @@
 
   function render(msg) {
     $('roomCode').textContent = msg.room || '— — — —';
-    $('joinedList').textContent = msg.playersJoined.length
-      ? 'Spelers: ' + msg.playersJoined.join(', ') + ' — wacht tot iedereen er is…'
-      : 'Wachten op spelers… (2 tot 4 spelers)';
+    renderLobby(msg);
 
     const showBoard = msg.started && msg.state;
     $('lobby').classList.toggle('hidden', showBoard);
@@ -197,6 +197,35 @@
 
     $('winnerBanner').classList.toggle('hidden', st.phase !== 'finished');
     if (st.phase === 'finished') $('winnerName').textContent = '🏆 ' + st.winner;
+  }
+
+  function renderLobby(msg) {
+    const list = $('joinedList');
+    list.innerHTML = '';
+    if (!msg.playersJoined.length) {
+      list.textContent = 'Wachten op spelers… voeg ook een robot toe of wacht op telefoons';
+    } else {
+      msg.playersJoined.forEach((name, i) => {
+        const span = document.createElement('span');
+        span.textContent = name;
+        span.style.marginRight = '10px';
+        if (name.startsWith('Robot')) {
+          const del = document.createElement('button');
+          del.textContent = '✕';
+          del.style.padding = '2px 10px';
+          del.style.fontSize = '.8rem';
+          del.style.marginLeft = '6px';
+          del.addEventListener('click', () => socket.emit('bot:remove', { name }));
+          span.appendChild(del);
+        }
+        list.appendChild(span);
+        if (i < msg.playersJoined.length - 1) list.appendChild(document.createTextNode(' '));
+      });
+      const tail = document.createElement('span');
+      tail.textContent = ' — wacht tot iedereen er is…';
+      list.appendChild(tail);
+    }
+    $('botBtn').classList.toggle('hidden', msg.started || msg.playersJoined.length >= 4);
   }
 
   function badge(text, cls) {

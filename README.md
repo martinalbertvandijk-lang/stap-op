@@ -6,6 +6,11 @@ centrale scherm (laptop, tablet of TV) is de speeltafel.
 
 ## Spelidee
 
+Speel tegen mensen **en/of tegen een robot**: op het centrale scherm voeg je in de
+lobby een robotspeler toe met **🤖 Robot toevoegen**; de robot speelt vanzelf zijn
+beurten (redelijke strategie: eerst herstellen, dan Stap op, dan rijden, en hij
+pest de koploper als hij zelf niets kan).
+
 Iedereen fietst naar precies **100 km** in een vaste verdeling:
 
 | Etappe | Aantal |
@@ -44,12 +49,14 @@ jezelf, bij een tegenstander of afleggen.
 | Bestand | Inhoud |
 | ------- | ------ |
 | `game.js` | Spelengine: deck, stapels, regelcontrole, winst (zonder I/O) |
-| `server.js` | Express + Socket.IO: kamers, TV- en spelersclients, acties |
+| `bot.js` | Robotspeler: kiest een geldige, redelijk slimme zet |
+| `server.js` | Express + Socket.IO: kamers, TV- en spelersclients, acties, robotbeurten |
 | `public/index.html` | Centraal scherm: kamercode, km-standen, status, log |
 | `public/speler.html` | Telefoon: kaarthand, acties, tegenstanders |
 | `public/ui.js`, `public/style.css` | Gedeelde kaartweergave en stijl |
 | `test/engine.test.js` | Regeltests (deck, beurten, hinder/herstel, wind, winst) |
-| `test/sim.test.js` | 25 volledige bots-simulaties zonder blokkades |
+| `test/bot.test.js` | 15 robot-tegen-robot potjes + gerichte strategiechecks |
+| `test/sim.test.js` | 25 volledige simulaties zonder blokkades |
 | `test/smoke.test.js` | Server-start, pagina's en socket-flow |
 
 ## Tests
