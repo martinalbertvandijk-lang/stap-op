@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Stap op! — Jouw kaarten</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 520px; margin: 0 auto; padding: 18px; padding-bottom: 120px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  header h1 { font-size: 1.25rem; }
+  .roomtag { color: var(--muted); font-size: .9rem; }
+  .turnbar {
+    border-radius: var(--radius); padding: 12px 16px; font-weight: 700; margin-bottom: 14px;
+    background: var(--panel);
+  }
+  .turnbar.me { background: linear-gradient(90deg, #a3650c, #ffb703); color: #241a04; }
+
+  .section-title { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 8px; }
+
+  #myStatus { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .opponent {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .opponent .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+  .opponent .badge { font-size: .68rem; padding: 2px 8px; }
+  .opponent.target { outline: 2px solid var(--accent); cursor: pointer; }
+
+  #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  #hand .card-chip {
+    min-height: 96px; font-size: 1rem; cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #hand .card-chip:active { transform: scale(.96); }
+  #hand .card-chip.selected { outline: 3px solid var(--accent); box-shadow: 0 0 18px rgba(255,183,3,.35); }
+  #hand.disabled { opacity: .5; pointer-events: none; }
+
+  #joinScreen { padding-top: 12vh; text-align: center; }
+  #joinScreen input {
+    width: 100%; max-width: 320px; display: block; margin: 10px auto;
+    padding: 14px; border-radius: 10px; border: 1px solid #39445e;
+    background: var(--panel); color: var(--text); font-size: 1.1rem; text-align: center;
+  }
+  #joinScreen input#codeInput { letter-spacing: .3em; text-transform: uppercase; font-weight: 800; font-size: 1.5rem; }
+  #joinScreen button {
+    background: var(--accent); color: #241a04; border: none;
+    border-radius: 999px; padding: 14px 34px; font-size: 1.1rem; font-weight: 700; cursor: pointer;
+    margin-top: 10px;
+  }
+  #joinScreen label { color: var(--muted); display: block; margin-top: 16px; }
+
+  #actionSheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--panel); border-radius: 18px 18px 0 0; padding: 18px 18px 26px;
+    box-shadow: 0 -10px 40px rgba(0,0,0,.5);
+  }
+  #actionSheet h3 { font-size: 1rem; margin-bottom: 10px; }
+  #actionSheet .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  #actionSheet button {
+    flex: 1; min-width: 120px; border: none; border-radius: 12px;
+    padding: 14px 10px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    background: var(--panel2); color: var(--text);
+  }
+  #actionSheet button.primary { background: var(--accent); color: #241a04; }
+  #actionSheet button.cancel { background: transparent; color: var(--muted); min-width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <section id="joinScreen">
+    <h1>🚲 Stap op!</h1>
+    <label>Kamercode van het centrale scherm</label>
+    <input id="codeInput" maxlength="4" autocomplete="off" placeholder="— — — —">
+    <label>Jouw naam</label>
+    <input id="nameInput" maxlength="16" autocomplete="off" placeholder="bijv. Kees">
+    <button id="joinBtn">Meedoen</button>
+  </section>
+
+  <section id="gameScreen" class="hidden">
+    <header>
+      <h1>🚲 Stap op!</h1>
+      <span class="roomtag" id="roomTag"></span>
+    </header>
+
+    <div class="turnbar" id="turnbar"></div>
+
+    <div class="section-title">Jouw status</div>
+    <div id="myStatus"></div>
+
+    <div class="section-title">Tegenstanders</div>
+    <div id="opponents"></div>
+
+    <div class="section-title">Jouw kaarten</div>
+    <div id="hand"></div>
+  </section>
+</main>
+
+<div id="actionSheet" class="hidden">
+  <h3 id="sheetTitle"></h3>
+  <div class="row" id="sheetActions"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="cancel" id="sheetCancel">Annuleren</button>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/ui.js"></script>
+<script>
+  const socket = io();
+  const $ = (id) => document.getElementById(id);
+  let me = null;
+  let currentState = null;
+  let selectedCard = null;
+  let attackMode = false;
+
+  $('joinBtn').addEventListener('click', join);
+  $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('nameInput').focus(); });
+  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  $('sheetCancel').addEventListener('click', closeSheet);
+
+  function join() {
+    const code = $('codeInput').value.trim().toUpperCase();
+    const name = $('nameInput').value.trim();
+    if (!code || !name) { showToast('Vul code en naam in.'); return; }
+    socket.emit('player:join', { code, name });
+  }
+
+  socket.on('error', (e) => showToast(e.message));
+
+  socket.on('state', (msg) => {
+    me = msg.me;
+    currentState = msg;
+    if (!msg.started) {
+      $('gameScreen').classList.add('hidden');
+      $('actionSheet').classList.add('hidden');
+      $('joinScreen').innerHTML =
+        '<h1>🚲 Stap op!</h1>' +
+        '<p style="color:var(--muted);margin-top:24px;font-size:1.1rem">In kamer <b style="color:var(--accent)">' + (msg.room || '') + '</b>.</p>' +
+        '<p style="color:var(--muted);margin-top:10px">Wachten: ' + (msg.playersJoined.join(', ') || '…') + '</p>' +
+        '<p style="color:var(--muted);margin-top:10px">Het spel start vanaf het centrale scherm.</p>';
+      return;
+    }
+    $('joinScreen').classList.add('hidden');
+    $('gameScreen').classList.remove('hidden');
+    renderGame(msg);
+  });
+
+  function renderGame(msg) {
+    const st = msg.state;
+    $('roomTag').textContent = 'Kamer ' + msg.room;
+    const myP = st.players[me];
+    const turnName = st.players[st.turn] ? st.players[st.turn].name : '?';
+
+    const bar = $('turnbar');
+    if (st.phase === 'finished') {
+      bar.classList.remove('me');
+      bar.textContent = '🎉 ' + st.winner + ' heeft gewonnen met precies 100 km!';
+    } else if (myP.isTurn) {
+      bar.classList.add('me');
+      bar.textContent = 'Jij bent aan de beurt! Trekken is automatisch — kies een kaart hieronder.';
+    } else {
+      bar.classList.remove('me');
+      bar.textContent = turnName + ' is aan de beurt…';
+    }
+
+    const status = $('myStatus');
+    status.innerHTML = '';
+    status.appendChild(badge(myP.total + ' / 100 km', 'wind'));
+    status.appendChild(badge(myP.stapopOpen ? 'Stap op ✓' : 'geen Stap op', myP.stapopOpen ? 'on' : 'off'));
+    if (myP.windTop === 'meewind') status.appendChild(badge('💨 Wind mee', 'wind'));
+    if (myP.windTop === 'tegenwind') status.appendChild(badge('🌪 Tegenwind', 'off'));
+    if (myP.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[myP.hazard], 'off'));
+
+    const opps = $('opponents');
+    opps.innerHTML = '';
+    st.players.forEach((p, idx) => {
+      if (idx === me) return;
+      const row = document.createElement('div');
+      row.className = 'opponent' + (attackMode ? ' target' : '');
+      row.dataset.idx = idx;
+      const nm = document.createElement('span');
+      nm.textContent = p.name + ' · ' + p.total + ' km';
+      const badges = document.createElement('span');
+      badges.className = 'badges';
+      badges.appendChild(badge(p.stapopOpen ? 'Stap op ✓' : '—', p.stapopOpen ? 'on' : 'off'));
+      if (p.windTop === 'tegenwind') badges.appendChild(badge('🌪', 'off'));
+      if (p.windTop === 'meewind') badges.appendChild(badge('💨', 'wind'));
+      if (p.hazard) badges.appendChild(badge('⛔', 'off'));
+      row.append(nm, badges);
+      if (attackMode) {
+        row.addEventListener('click', () => {
+          closeSheet();
+          socket.emit('action', { kind: 'attack', card: selectedCard, target: idx });
+          selectedCard = null;
+          attackMode = false;
+        });
+      }
+      opps.appendChild(row);
+    });
+
+    const hand = $('hand');
+    hand.innerHTML = '';
+    hand.classList.toggle('disabled', !myP.isTurn || st.phase !== 'playing');
+    myP.hand.forEach((card) => {
+      const chip = cardChip(card);
+      if (selectedCard === card) chip.classList.add('selected');
+      chip.addEventListener('click', () => {
+        selectedCard = card;
+        openSheet(card);
+      });
+      hand.appendChild(chip);
+    });
+  }
+
+  function openSheet(card) {
+    const sheet = $('actionSheet');
+    const row = $('sheetActions');
+    row.innerHTML = '';
+    $('sheetTitle').textContent = CARD_NAMES[card] + ' — wat wil je doen?';
+    attackMode = false;
+
+    const selfBtn = document.createElement('button');
+    selfBtn.className = 'primary';
+    selfBtn.textContent = 'Bij mij spelen';
+    selfBtn.addEventListener('click', () => {
+      closeSheet();
+      socket.emit('action', { kind: 'self', card });
+      selectedCard = null;
+    });
+    row.appendChild(selfBtn);
+
+    const attackBtn = document.createElement('button');
+    attackBtn.textContent = 'Bij tegenstander…';
+    attackBtn.addEventListener('click', () => {
+      attackMode = true;
+      $('sheetTitle').textContent = CARD_NAMES[card] + ' — tik op een tegenstander';
+      row.innerHTML = '';
+      row.appendChild(attackBtn);
+      renderGame(currentState);
+    });
+    row.appendChild(attackBtn);
+
+    const discardBtn = document.createElement('button');
+    discardBtn.textContent = 'Afleggen';
+    discardBtn.addEventListener('click', () => {
+      closeSheet();
+      socket.emit('action', { kind: 'afleggen', card });
+      selectedCard = null;
+    });
+    row.appendChild(discardBtn);
+
+    sheet.classList.remove('hidden');
+    renderGame(currentState);
+  }
+
+  function closeSheet() {
+    $('actionSheet').classList.add('hidden');
+    attackMode = false;
+    renderGame(currentState);
+  }
+
+  function badge(text, cls) {
+    const b = document.createElement('span');
+    b.className = 'badge ' + cls;
+    b.textContent = text;
+    return b;
+  }
+</script>
+</body>
+</html>
