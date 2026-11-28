@@ -57,10 +57,16 @@ async function main() {
   assert.strictEqual(health.status, 200);
   assert.strictEqual(JSON.parse(health.body).ok, true);
 
-  for (const page of ['/', '/speler.html', '/ui.js', '/style.css']) {
+  for (const page of ['/', '/speler.html', '/ui.js', '/style.css', '/qrcode.js']) {
     const res = await httpGet(page);
     assert.strictEqual(res.status, 200, page);
   }
+
+  const qrLib = require('../public/qrcode.js');
+  const qr = qrLib(0, 'M');
+  qr.addData(`http://192.168.1.10:3000/speler?code=K7PD`);
+  qr.make();
+  assert.ok(qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }).includes('<svg'), 'QR SVG wordt gegenereerd');
 
   const { io } = require('socket.io-client');
   const tv = io(URL);

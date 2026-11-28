@@ -7,7 +7,13 @@
 <link rel="stylesheet" href="/style.css">
 <style>
   main { max-width: 1400px; margin: 0 auto; padding: 28px; }
-  .lobby { text-align: center; padding-top: 8vh; }
+  .lobby { text-align: center; padding-top: 6vh; }
+  .qr-row { display: flex; align-items: center; justify-content: center; gap: 40px; margin: 26px 0; flex-wrap: wrap; }
+  .qr-box { background: #fff; padding: 14px; border-radius: 16px; display: inline-block; }
+  .qr-box svg { display: block; }
+  .qr-side { text-align: left; max-width: 480px; }
+  .qr-side .url { font-size: 1.5rem; font-weight: 700; color: var(--accent); word-break: break-all; margin: 6px 0 14px; }
+  .warn { color: var(--bad); font-size: 1rem; margin-top: 14px; }
   .code {
     font-size: clamp(3.5rem, 12vw, 8rem);
     font-weight: 800;
@@ -74,8 +80,16 @@
   </div>
 
   <section id="lobby" class="lobby">
-    <p class="hint">Spelers: ga met je telefoon naar dit adres en voer deze code in</p>
+    <p class="hint">Scan met je telefoon, of ga naar dit adres:</p>
+    <div class="qr-row">
+      <div class="qr-box" id="qr"></div>
+      <div class="qr-side">
+        <div class="url" id="joinUrl"></div>
+        <p class="hint">Of voer handmatig de code in: <b id="roomCodeInline" style="color:var(--text)"></b></p>
+      </div>
+    </div>
     <div class="code" id="roomCode">— — — —</div>
+    <p class="hint warn hidden" id="localWarn">⚠ Dit scherm is via “localhost” geopend. Telefoons kunnen die QR niet scannen — open deze pagina via het netwerk-IP van deze computer (zie de terminal waar de server draait).</p>
     <p class="hint" id="joinedList">Wachten op spelers… (2 tot 4 spelers)</p>
     <button id="botBtn" style="margin-top:22px">🤖 Robot toevoegen</button>
   </section>
@@ -95,6 +109,7 @@
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/qrcode.js"></script>
 <script src="/ui.js"></script>
 <script>
   const socket = io();
@@ -200,6 +215,18 @@
   }
 
   function renderLobby(msg) {
+    const joinUrl = location.origin + '/speler?code=' + (msg.room || '');
+    if (msg.room) {
+      const qr = qrcode(0, 'M');
+      qr.addData(joinUrl);
+      qr.make();
+      $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      $('qr').firstChild.style.width = '220px';
+      $('qr').firstChild.style.height = '220px';
+      $('joinUrl').textContent = joinUrl;
+      $('roomCodeInline').textContent = msg.room;
+      $('localWarn').classList.toggle('hidden', !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
+    }
     const list = $('joinedList');
     list.innerHTML = '';
     if (!msg.playersJoined.length) {

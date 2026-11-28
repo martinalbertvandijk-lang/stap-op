@@ -35,10 +35,12 @@ dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
 ## Spelen
 
 1. `npm install && npm start`
-2. Open `http://<ip-van-de-server>:3000/` op het centrale scherm — daar staat de
-   kamercode.
-3. Iedereen opent `http://<ip-van-de-server>:3000/speler` op zijn telefoon,
-   voert de kamercode en een naam in.
+2. Open `http://<ip-van-de-server>:3000/` op het centrale scherm (gebruik het
+   netwerk-IP dat de server toont, niet localhost — anders kunnen telefoons de
+   QR-code niet volgen). Het scherm toont een QR-code die rechtstreeks naar de
+   speler-pagina met de juiste kamercode leidt.
+3. Spelers scannen de QR (of openen `http://<ip>:3000/speler`) en voeren alleen
+   nog hun naam in; de kamercode staat er al in.
 4. Druk op het centrale scherm op **Start het spel**.
 
 Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
@@ -53,6 +55,7 @@ jezelf, bij een tegenstander of afleggen.
 | `server.js` | Express + Socket.IO: kamers, TV- en spelersclients, acties, robotbeurten |
 | `public/index.html` | Centraal scherm: kamercode, km-standen, status, log |
 | `public/speler.html` | Telefoon: kaarthand, acties, tegenstanders |
+| `public/qrcode.js` | QR-generator (MIT, Kazuhiko Arase) voor de inscancode |
 | `public/ui.js`, `public/style.css` | Gedeelde kaartweergave en stijl |
 | `test/engine.test.js` | Regeltests (deck, beurten, hinder/herstel, wind, winst) |
 | `test/bot.test.js` | 15 robot-tegen-robot potjes + gerichte strategiechecks |

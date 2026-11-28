@@ -2,6 +2,7 @@
 
 const path = require('path');
 const http = require('http');
+const os = require('os');
 const express = require('express');
 const { Server } = require('socket.io');
 
@@ -274,10 +275,25 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
 });
 
+function lanUrls(port) {
+  const urls = [];
+  for (const nets of Object.values(os.networkInterfaces())) {
+    for (const net of nets || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        urls.push(`http://${net.address}:${port}`);
+      }
+    }
+  }
+  return urls;
+}
+
 server.listen(PORT, () => {
   console.log(`Stap op server draait op http://localhost:${PORT}`);
-  console.log(`Centraal scherm:  http://localhost:${PORT}/`);
+  console.log(`Centraal scherm:    http://localhost:${PORT}/`);
   console.log(`Telefoon (speler): http://localhost:${PORT}/speler`);
+  for (const url of lanUrls(PORT)) {
+    console.log(`Op je eigen netwerk: ${url}/  (hoofdscherm) en ${url}/speler (telefoons)`);
+  }
 });
 
 module.exports = { app, server, rooms };
