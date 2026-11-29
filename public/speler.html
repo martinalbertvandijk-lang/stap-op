@@ -111,6 +111,8 @@
 <script>
   const socket = io();
   const $ = (id) => document.getElementById(id);
+  const prefill = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (prefill) $('codeInput').value = prefill;
   let me = null;
   let currentState = null;
   let selectedCard = null;

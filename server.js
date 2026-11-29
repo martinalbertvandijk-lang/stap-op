@@ -2,10 +2,12 @@
 
 const path = require('path');
 const http = require('http');
+const os = require('os');
 const express = require('express');
 const { Server } = require('socket.io');
 
 const gameLib = require('./game');
+const bot = require('./bot');
 
 const app = express();
 const server = http.createServer(app);
@@ -43,6 +45,7 @@ function createRoom() {
 
 function emitState(room) {
   for (const p of room.players) {
+    if (!p.socketId) continue;
     io.to(p.socketId).emit('state', {
       role: 'player',
       me: p.playerId,
@@ -65,6 +68,33 @@ function emitState(room) {
 
 function emitError(socket, message) {
   socket.emit('error', { message });
+}
+
+function clearBotTimer(room) {
+  if (room.botTimer) {
+    clearTimeout(room.botTimer);
+    room.botTimer = null;
+  }
+}
+
+function scheduleBotTurn(room) {
+  if (!room.started || !room.game || room.game.phase !== 'playing') return;
+  const current = room.players[room.game.turn];
+  if (!current || !current.isBot) return;
+  clearBotTimer(room);
+  room.botTimer = setTimeout(() => {
+    if (!room.started || !room.game || room.game.phase !== 'playing') return;
+    const idx = room.game.turn;
+    const player = room.players[idx];
+    if (!player || !player.isBot) return;
+    const action = bot.chooseAction(room.game, idx);
+    const result = gameLib.playCard(room.game, idx, action);
+    if (!result.ok) {
+      addSystemLog(room, `Robot ${player.name} kon geen geldige zet doen.`);
+    }
+    emitState(room);
+    scheduleBotTurn(room);
+  }, 1200 + Math.floor(Math.random() * 800));
 }
 
 function findPlayerBySocket(room, socketId) {
@@ -92,6 +122,7 @@ function handleLeave(socket) {
       if (room.started && room.players.length < MIN_PLAYERS) {
         room.started = false;
         room.game = null;
+        clearBotTimer(room);
         addSystemLog(room, 'Te weinig spelers over: het spel is gestopt.');
       }
     }
@@ -156,6 +187,38 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
+  socket.on('bot:add', () => {
+    const entry = socketRooms.get(socket.id);
+    if (!entry || entry.role !== 'tv') return;
+    const room = rooms.get(entry.code);
+    if (!room || room.started) return;
+    if (room.players.length >= MAX_PLAYERS) {
+      emitError(socket, `De kamer zit vol (maximaal ${MAX_PLAYERS} spelers).`);
+      return;
+    }
+    let n = room.players.filter((p) => p.isBot).length + 1;
+    let name = `Robot ${n}`;
+    while (room.players.some((p) => p.name === name)) {
+      n += 1;
+      name = `Robot ${n}`;
+    }
+    room.players.push({ name, isBot: true, playerId: room.players.length });
+    emitState(room);
+  });
+
+  socket.on('bot:remove', ({ name } = {}) => {
+    const entry = socketRooms.get(socket.id);
+    if (!entry || entry.role !== 'tv') return;
+    const room = rooms.get(entry.code);
+    if (!room || room.started) return;
+    const before = room.players.length;
+    room.players = room.players.filter((p) => !(p.isBot && p.name === name));
+    if (room.players.length !== before) {
+      room.players.forEach((p, i) => { p.playerId = i; });
+      emitState(room);
+    }
+  });
+
   socket.on('game:start', () => {
     const entry = socketRooms.get(socket.id);
     if (!entry || entry.role !== 'tv') return;
@@ -169,6 +232,7 @@ io.on('connection', (socket) => {
     room.game = gameLib.createGame(room.players.map((p) => p.name));
     gameLib.addLog(room.game, `Het spel begint! ${room.game.players[0].name} mag beginnen.`);
     emitState(room);
+    scheduleBotTurn(room);
   });
 
   socket.on('game:restart', () => {
@@ -178,6 +242,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.started = false;
     room.game = null;
+    clearBotTimer(room);
     emitState(room);
   });
 
@@ -198,6 +263,7 @@ io.on('connection', (socket) => {
       return;
     }
     emitState(room);
+    scheduleBotTurn(room);
   });
 
   socket.on('disconnect', () => handleLeave(socket));
@@ -209,10 +275,25 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
 });
 
+function lanUrls(port) {
+  const urls = [];
+  for (const nets of Object.values(os.networkInterfaces())) {
+    for (const net of nets || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        urls.push(`http://${net.address}:${port}`);
+      }
+    }
+  }
+  return urls;
+}
+
 server.listen(PORT, () => {
   console.log(`Stap op server draait op http://localhost:${PORT}`);
-  console.log(`Centraal scherm:  http://localhost:${PORT}/`);
+  console.log(`Centraal scherm:    http://localhost:${PORT}/`);
   console.log(`Telefoon (speler): http://localhost:${PORT}/speler`);
+  for (const url of lanUrls(PORT)) {
+    console.log(`Op je eigen netwerk: ${url}/  (hoofdscherm) en ${url}/speler (telefoons)`);
+  }
 });
 
 module.exports = { app, server, rooms };
