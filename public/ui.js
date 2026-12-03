@@ -1,5 +1,7 @@
 'use strict';
 
+const DISTANCE_MAX = { km5: 8, km6: 4, km8: 2, km10: 2 };
+
 const CARD_NAMES = {
   km5: '5 km',
   km6: '6 km',
@@ -48,6 +50,22 @@ function cardChip(card) {
   sub.textContent = CARD_SUBS[card] || '';
   el.appendChild(sub);
   return el;
+}
+
+// Compact overzicht 'x/max' per etappesoort: handig om te zien of een
+// tegenstander nog een etappe kan rijden (en of Tegenwind dus nog zin heeft).
+function etappeChips(distances) {
+  const wrap = document.createElement('span');
+  wrap.className = 'etappes';
+  for (const card of ['km5', 'km6', 'km8', 'km10']) {
+    const n = (distances && distances[card]) || 0;
+    const max = DISTANCE_MAX[card];
+    const chip = document.createElement('span');
+    chip.className = 'badge kmchip' + (n >= max ? ' done' : '');
+    chip.textContent = `${card.slice(2)} km ${n}/${max}`;
+    wrap.appendChild(chip);
+  }
+  return wrap;
 }
 
 function showToast(message) {
