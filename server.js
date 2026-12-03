@@ -11,11 +11,15 @@ const bot = require('./bot');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, { path: '/stapop/socket.io' });
 
 const PORT = process.env.PORT || 3000;
+const BASE_PATH = '/stapop';
 const MAX_PLAYERS = 4;
 const MIN_PLAYERS = 2;
+
+// gamestats-service: proxy voor alle niet-/stapop-paden + statistieken pushen.
+const GAMESTATS_URL = (process.env.GAMESTATS_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 
 const rooms = new Map();
 const socketRooms = new Map();
@@ -30,39 +34,84 @@ function randomCode() {
   return code;
 }
 
-function createRoom() {
-  const code = randomCode();
+function createRoom(settings) {
+  const maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, Math.floor(settings.maxPlayers) || MAX_PLAYERS));
+  const bots = Math.max(0, Math.min(maxPlayers - 1, Math.floor(settings.bots) || 0));
+  if (settings.visibility !== 'public' && settings.visibility !== 'private') {
+    settings.visibility = 'private';
+  }
   const room = {
-    code,
+    code: randomCode(),
     game: null,
     started: false,
     players: [],
     tvSocketId: null,
+    botTimer: null,
+    statsPushed: false,
+    settings: { maxPlayers, bots, visibility: settings.visibility },
   };
-  rooms.set(code, room);
+  rooms.set(room.code, room);
+  for (let i = 0; i < bots; i++) addBot(room, null);
+  broadcastPublicRooms();
   return room;
 }
 
+function addBot(room, errorSocket) {
+  if (room.started || room.players.length >= room.settings.maxPlayers) {
+    if (errorSocket) emitError(errorSocket, 'De kamer zit vol.');
+    return false;
+  }
+  let n = room.players.filter((p) => p.isBot).length + 1;
+  let name = `Robot ${n}`;
+  while (room.players.some((p) => p.name === name)) {
+    n += 1;
+    name = `Robot ${n}`;
+  }
+  room.players.push({ name, isBot: true, playerId: room.players.length });
+  return true;
+}
+
+function publicRoomsList() {
+  const list = [];
+  for (const room of rooms.values()) {
+    if (room.settings.visibility !== 'public' || room.started) continue;
+    if (room.players.length >= room.settings.maxPlayers) continue;
+    list.push({
+      code: room.code,
+      playersJoined: room.players.map((p) => p.name),
+      humansJoined: room.players.filter((p) => !p.isBot).length,
+      maxPlayers: room.settings.maxPlayers,
+      freeSlots: room.settings.maxPlayers - room.players.length,
+    });
+  }
+  return list;
+}
+
+function broadcastPublicRooms() {
+  io.emit('publicRooms', publicRoomsList());
+}
+
 function emitState(room) {
+  const humansJoined = room.players.filter((p) => !p.isBot).length;
+  const meta = {
+    room: room.code,
+    started: room.started,
+    playersJoined: room.players.map((x) => x.name),
+    humansJoined,
+    settings: room.settings,
+    state: room.started ? gameLib.publicState(room.game, null) : null,
+  };
   for (const p of room.players) {
     if (!p.socketId) continue;
     io.to(p.socketId).emit('state', {
       role: 'player',
       me: p.playerId,
-      room: room.code,
-      started: room.started,
-      playersJoined: room.players.map((x) => x.name),
+      ...meta,
       state: room.started ? gameLib.publicState(room.game, p.playerId) : null,
     });
   }
   if (room.tvSocketId) {
-    io.to(room.tvSocketId).emit('state', {
-      role: 'tv',
-      room: room.code,
-      started: room.started,
-      playersJoined: room.players.map((x) => x.name),
-      state: room.started ? gameLib.publicState(room.game, null) : null,
-    });
+    io.to(room.tvSocketId).emit('state', { role: 'tv', ...meta });
   }
 }
 
@@ -93,6 +142,7 @@ function scheduleBotTurn(room) {
       addSystemLog(room, `Robot ${player.name} kon geen geldige zet doen.`);
     }
     emitState(room);
+    maybePushStats(room);
     scheduleBotTurn(room);
   }, 1200 + Math.floor(Math.random() * 800));
 }
@@ -128,6 +178,7 @@ function handleLeave(socket) {
     }
   }
   emitState(room);
+  broadcastPublicRooms();
 }
 
 function addSystemLog(room, text) {
@@ -136,24 +187,102 @@ function addSystemLog(room, text) {
   }
 }
 
-io.on('connection', (socket) => {
-  socket.on('tv:join', ({ code } = {}) => {
-    if (code && rooms.has(String(code).toUpperCase())) {
-      const room = rooms.get(String(code).toUpperCase());
-      if (room.tvSocketId) {
-        emitError(socket, 'Er is al een centraal scherm verbonden met deze kamer.');
-        return;
-      }
-      room.tvSocketId = socket.id;
-      socketRooms.set(socket.id, { code: room.code, role: 'tv' });
-      socket.join(room.code);
-    } else {
-      const room = createRoom();
-      room.tvSocketId = socket.id;
-      socketRooms.set(socket.id, { code: room.code, role: 'tv' });
-      socket.join(room.code);
+// ---------------------------------------------------------------------------
+// Statistieken: push naar de gamestats-service (faalt nooit spel-berichtend).
+// ---------------------------------------------------------------------------
+
+function statsPost(pathName, body, retriesLeft = 5) {
+  const payload = JSON.stringify(body);
+  const request = http.request(
+    `${GAMESTATS_URL}${pathName}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+      },
+      timeout: 4000,
+    },
+    (res) => {
+      res.resume();
     }
-    emitState(rooms.get(socketRooms.get(socket.id).code));
+  );
+  request.on('timeout', () => request.destroy(new Error('timeout')));
+  request.on('error', (err) => {
+    if (retriesLeft > 0) {
+      // De gamestats-service kan nog aan het opstarten zijn: later opnieuw.
+      setTimeout(() => statsPost(pathName, body, retriesLeft - 1), 2000);
+      return;
+    }
+    console.warn(`gamestats push naar ${pathName} mislukt: ${err.message}`);
+  });
+  request.end(payload);
+}
+
+function pushStatsStart(room) {
+  statsPost('/events/start', { game: 'stapop', room: room.code, timestamp: new Date().toISOString() });
+}
+
+function pushStatsEnd(room) {
+  if (room.statsPushed || !room.game) return;
+  room.statsPushed = true;
+  statsPost('/events/stop', { game: 'stapop', room: room.code, timestamp: new Date().toISOString() });
+  for (const p of room.game.players) {
+    const roomPlayer = room.players[p.id];
+    if (!roomPlayer || roomPlayer.isBot) continue;
+    statsPost('/events/score', {
+      game: 'stapop',
+      player: p.name,
+      score: gameLib.totalKm(p),
+      room: room.code,
+      timestamp: new Date().toISOString(),
+    });
+  }
+}
+
+function maybePushStats(room) {
+  if (room.started && room.game && room.game.phase === 'klaar') {
+    pushStatsEnd(room);
+  }
+}
+
+function startGame(room) {
+  room.started = true;
+  room.statsPushed = false;
+  room.game = gameLib.createGame(room.players.map((p) => p.name));
+  gameLib.addLog(room.game, `Het spel begint! ${room.game.players[0].name} mag beginnen.`);
+  emitState(room);
+  broadcastPublicRooms();
+  pushStatsStart(room);
+  scheduleBotTurn(room);
+}
+
+io.on('connection', (socket) => {
+  socket.on('tv:join', () => {
+    socket.emit('state', { role: 'tv', room: null, started: false, playersJoined: [], humansJoined: 0, settings: null, state: null });
+  });
+
+  socket.on('room:create', (settings = {}) => {
+    const entry = socketRooms.get(socket.id);
+    if (entry) {
+      const old = rooms.get(entry.code);
+      if (old) {
+        if (old.tvSocketId === socket.id) old.tvSocketId = null;
+        if (!old.players.some((p) => p.socketId) && old.players.filter((p) => p.isBot).length === old.players.length) {
+          clearBotTimer(old);
+          rooms.delete(old.code);
+        }
+      }
+    }
+    const room = createRoom(settings);
+    room.tvSocketId = socket.id;
+    socketRooms.set(socket.id, { code: room.code, role: 'tv' });
+    socket.join(room.code);
+    emitState(room);
+  });
+
+  socket.on('rooms:list', () => {
+    socket.emit('publicRooms', publicRoomsList());
   });
 
   socket.on('player:join', ({ code, name } = {}) => {
@@ -172,8 +301,8 @@ io.on('connection', (socket) => {
       emitError(socket, 'Het spel is al gestart.');
       return;
     }
-    if (room.players.length >= MAX_PLAYERS) {
-      emitError(socket, 'De kamer zit vol (maximaal 4 spelers).');
+    if (room.players.length >= room.settings.maxPlayers) {
+      emitError(socket, 'Deze kamer zit vol.');
       return;
     }
     if (room.players.some((p) => p.name.toLowerCase() === cleanName.toLowerCase())) {
@@ -185,6 +314,15 @@ io.on('connection', (socket) => {
     socketRooms.set(socket.id, { code: roomCode, role: 'player' });
     socket.join(roomCode);
     emitState(room);
+    broadcastPublicRooms();
+    // Publieke kamer vol? Dan start het spel automatisch.
+    if (
+      room.settings.visibility === 'public'
+      && room.players.length >= room.settings.maxPlayers
+      && room.players.some((p) => !p.isBot)
+    ) {
+      startGame(room);
+    }
   });
 
   socket.on('bot:add', () => {
@@ -192,18 +330,10 @@ io.on('connection', (socket) => {
     if (!entry || entry.role !== 'tv') return;
     const room = rooms.get(entry.code);
     if (!room || room.started) return;
-    if (room.players.length >= MAX_PLAYERS) {
-      emitError(socket, `De kamer zit vol (maximaal ${MAX_PLAYERS} spelers).`);
-      return;
+    if (addBot(room, socket)) {
+      emitState(room);
+      broadcastPublicRooms();
     }
-    let n = room.players.filter((p) => p.isBot).length + 1;
-    let name = `Robot ${n}`;
-    while (room.players.some((p) => p.name === name)) {
-      n += 1;
-      name = `Robot ${n}`;
-    }
-    room.players.push({ name, isBot: true, playerId: room.players.length });
-    emitState(room);
   });
 
   socket.on('bot:remove', ({ name } = {}) => {
@@ -216,6 +346,7 @@ io.on('connection', (socket) => {
     if (room.players.length !== before) {
       room.players.forEach((p, i) => { p.playerId = i; });
       emitState(room);
+      broadcastPublicRooms();
     }
   });
 
@@ -228,11 +359,11 @@ io.on('connection', (socket) => {
       emitError(socket, `Minimaal ${MIN_PLAYERS} spelers nodig.`);
       return;
     }
-    room.started = true;
-    room.game = gameLib.createGame(room.players.map((p) => p.name));
-    gameLib.addLog(room.game, `Het spel begint! ${room.game.players[0].name} mag beginnen.`);
-    emitState(room);
-    scheduleBotTurn(room);
+    if (!room.players.some((p) => !p.isBot)) {
+      emitError(socket, 'Minimaal één echte speler nodig — voeg jezelf toe via je telefoon.');
+      return;
+    }
+    startGame(room);
   });
 
   socket.on('game:restart', () => {
@@ -242,8 +373,10 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.started = false;
     room.game = null;
+    room.statsPushed = false;
     clearBotTimer(room);
     emitState(room);
+    broadcastPublicRooms();
   });
 
   socket.on('action', ({ kind, card, target } = {}) => {
@@ -263,16 +396,51 @@ io.on('connection', (socket) => {
       return;
     }
     emitState(room);
+    maybePushStats(room);
     scheduleBotTurn(room);
   });
 
   socket.on('disconnect', () => handleLeave(socket));
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+// ---------------------------------------------------------------------------
+// HTTP: spel onder /stapop/, al het restje proxyt naar de gamestats-service.
+// ---------------------------------------------------------------------------
 
-app.get('/health', (_req, res) => {
-  res.json({ ok: true, rooms: rooms.size });
+function proxyToGamestats(req, res) {
+  const target = new URL(GAMESTATS_URL + req.url);
+  const proxyReq = http.request(
+    target,
+    { method: req.method, headers: { ...req.headers, host: target.host } },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+  proxyReq.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+    }
+    res.end(JSON.stringify({ error: 'gamestats-service niet bereikbaar' }));
+  });
+  req.pipe(proxyReq);
+}
+
+app.use((req, res, next) => {
+  if (req.path === BASE_PATH || req.path.startsWith(`${BASE_PATH}/`)) {
+    next();
+    return;
+  }
+  proxyToGamestats(req, res);
+});
+
+app.use(BASE_PATH, express.static(path.join(__dirname, 'public')));
+app.get(`${BASE_PATH}/speler`, (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'speler.html'));
+});
+
+app.get(`${BASE_PATH}/health`, (_req, res) => {
+  res.json({ ok: true, rooms: rooms.size, publicRooms: publicRoomsList().length });
 });
 
 function lanUrls(port) {
@@ -288,12 +456,14 @@ function lanUrls(port) {
 }
 
 server.listen(PORT, () => {
-  console.log(`Stap op server draait op http://localhost:${PORT}`);
-  console.log(`Centraal scherm:    http://localhost:${PORT}/`);
-  console.log(`Telefoon (speler): http://localhost:${PORT}/speler`);
+  statsPost('/games', { game: 'stapop' });
+  console.log(`Stap op server draait op http://localhost:${PORT}${BASE_PATH}`);
+  console.log(`Centraal scherm:    http://localhost:${PORT}${BASE_PATH}/`);
+  console.log(`Telefoon (speler): http://localhost:${PORT}${BASE_PATH}/speler`);
+  console.log(`gamestats-API: ${GAMESTATS_URL} (zet GAMESTATS_URL om dit te wijzigen)`);
   for (const url of lanUrls(PORT)) {
-    console.log(`Op je eigen netwerk: ${url}/  (hoofdscherm) en ${url}/speler (telefoons)`);
+    console.log(`Op je eigen netwerk: ${url}${BASE_PATH}/  (hoofdscherm) en ${url}${BASE_PATH}/speler (telefoons)`);
   }
 });
 
-module.exports = { app, server, rooms };
+module.exports = { app, server, rooms, io };

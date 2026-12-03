@@ -2,11 +2,37 @@
 
 const { spawn } = require('node:child_process');
 const assert = require('node:assert');
+const http = require('node:http');
 
 const PORT = 30000 + Math.floor(Math.random() * 20000);
 const URL = `http://localhost:${PORT}`;
 
-const server = spawn('node', ['server.js'], {
+// Mini-gamestats-service: vangt statistiek-pushes op en dient /health.
+const statsCalls = [];
+const statsMock = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    statsCalls.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+    if (req.url === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+      return;
+    }
+    if (req.method === 'POST') {
+      res.writeHead(201);
+      res.end('{}');
+      return;
+    }
+    res.writeHead(404);
+    res.end('{}');
+  });
+});
+
+let gamestatsPort = null;
+let gamestatsServer = null;
+
+let server = spawn('node', ['server.js'], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -15,9 +41,9 @@ let serverLog = '';
 server.stdout.on('data', (d) => { serverLog += d; });
 server.stderr.on('data', (d) => { serverLog += d; });
 
-function httpGet(path) {
+function httpGet(port, pathName) {
   return new Promise((resolve, reject) => {
-    const req = require('node:http').get(`${URL}${path}`, (res) => {
+    const req = http.get(`http://localhost:${port}${pathName}`, (res) => {
       let body = '';
       res.on('data', (c) => { body += c; });
       res.on('end', () => resolve({ status: res.statusCode, body }));
@@ -41,11 +67,11 @@ async function waitFor(desc, fn, timeout = 5000) {
   throw new Error(`Timeout na ${timeout}ms: ${desc}`);
 }
 
-async function waitForHttp(desc, path, timeout = 5000) {
+async function waitForHttp(desc, pathName, timeout = 5000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
     try {
-      return await httpGet(path);
+      return await httpGet(PORT, pathName);
     } catch (_e) { /* server nog niet bereikbaar */ }
     await wait(50);
   }
@@ -53,29 +79,59 @@ async function waitForHttp(desc, path, timeout = 5000) {
 }
 
 async function main() {
-  const health = await waitForHttp('health endpoint', '/health');
+  // gamestats-mock op een eigen poort; daarna de spelserver herstarten met GAMESTATS_URL.
+  await new Promise((resolve) => {
+    gamestatsServer = statsMock.listen(0, () => {
+      gamestatsPort = gamestatsServer.address().port;
+      resolve();
+    });
+  });
+  server.kill();
+  await wait(300);
+  server = spawn('node', ['server.js'], {
+    env: { ...process.env, PORT: String(PORT), GAMESTATS_URL: `http://127.0.0.1:${gamestatsPort}` },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout.on('data', (d) => { serverLog += d; });
+  server.stderr.on('data', (d) => { serverLog += d; });
+
+  const health = await waitForHttp('health endpoint', '/stapop/health');
   assert.strictEqual(health.status, 200);
   assert.strictEqual(JSON.parse(health.body).ok, true);
 
-  for (const page of ['/', '/speler.html', '/ui.js', '/style.css', '/qrcode.js']) {
-    const res = await httpGet(page);
+  for (const page of ['/stapop/', '/stapop/speler', '/stapop/speler.html', '/stapop/ui.js', '/stapop/style.css', '/stapop/qrcode.js']) {
+    const res = await httpGet(PORT, page);
     assert.strictEqual(res.status, 200, page);
   }
 
+  const spelerPage = await httpGet(PORT, '/stapop/speler?code=K7PD');
+  assert.ok(spelerPage.body.includes('joinScreen'), '/stapop/speler serveert de speler-pagina');
+
+  // Proxy naar gamestats (mock): /health zonder /stapop komt uit de mock.
+  const proxied = await httpGet(PORT, '/health');
+  assert.strictEqual(proxied.status, 200, 'proxy naar gamestats');
+  assert.strictEqual(JSON.parse(proxied.body).ok, true, 'proxy antwoord komt van gamestats');
+
   const qrLib = require('../public/qrcode.js');
   const qr = qrLib(0, 'M');
-  qr.addData(`http://192.168.1.10:3000/speler?code=K7PD`);
+  qr.addData(`http://192.168.1.10:3000/stapop/speler?code=K7PD`);
   qr.make();
   assert.ok(qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }).includes('<svg'), 'QR SVG wordt gegenereerd');
 
   const { io } = require('socket.io-client');
-  const tv = io(URL);
-  let roomCode = null;
+  const opts = { path: '/stapop/socket.io' };
+
+  // --- Privékamer ---
+  const tv = io(URL, opts);
   let tvState = null;
+  let roomCode = null;
   tv.on('state', (s) => { tvState = s; roomCode = s.room; });
-  tv.emit('tv:join', {});
-  await waitFor('TV ontvangt kamercode', () => Boolean(roomCode));
-  console.log('kamercode:', roomCode);
+  tv.on('connect', () => tv.emit('tv:join', {}));
+  await waitFor('TV in setup (geen kamer)', () => tvState && tvState.room === null);
+
+  tv.emit('room:create', { maxPlayers: 3, bots: 0, visibility: 'private' });
+  await waitFor('privékamer aangemaakt', () => Boolean(roomCode) && tvState.settings && tvState.settings.visibility === 'private');
+  console.log('privékamer:', roomCode);
 
   const byName = {};
   tv.emit('bot:add');
@@ -85,19 +141,27 @@ async function main() {
   tv.emit('bot:add');
   await waitFor('robot opnieuw toegevoegd', () => tvState.playersJoined.some((n) => n.startsWith('Robot')));
 
-  for (const name of ['Anouk']) {
-    const c = io(URL);
-    byName[name] = c;
-    c.on('state', (s) => { byName[`${name}:state`] = s; });
-    c.emit('player:join', { code: roomCode, name });
-  }
+  tv.emit('bot:add');
+  await waitFor('tweede robot in de kamer', () => tvState.playersJoined.length === 2);
+  let startError = null;
+  tv.on('error', (e) => { startError = e.message; });
+  tv.emit('game:start');
+  await waitFor('start geweigerd zonder echte speler', () => startError !== null && startError.includes('echte speler'));
+  assert.ok(tvState.started === false, 'spel is niet gestart zonder mens');
+  tv.emit('bot:remove', { name: tvState.playersJoined.find((n) => n === 'Robot 2') || tvState.playersJoined[1] });
+  await waitFor('tweede robot verwijderd', () => tvState.playersJoined.length === 1);
+
+  byName.Anouk = io(URL, opts);
+  byName.Anouk.on('state', (s) => { byName['Anouk:state'] = s; });
+  byName.Anouk.emit('player:join', { code: roomCode, name: 'Anouk' });
   await waitFor('speler en robot in de kamer', () => tvState.playersJoined.length === 2);
+  assert.strictEqual(tvState.humansJoined, 1, 'één mens in de kamer');
 
   tv.emit('game:start');
   await waitFor('spel gestart', () => tvState.started && tvState.state !== null);
   assert.strictEqual(tvState.state.players.length, 2, 'mens + robot spelen mee');
   assert.ok(tvState.state.players.every((p) => p.handCount >= 5));
-  console.log('spel gestart, trekstapel:', tvState.state.drawPileCount);
+  console.log('privé-spel gestart, trekstapel:', tvState.state.drawPileCount);
 
   await waitFor('Anouk ziet eigen hand', () => {
     const msg = byName['Anouk:state'];
@@ -115,19 +179,62 @@ async function main() {
 
   const after = byName['Anouk:state'].state;
   assert.strictEqual(after.turn, byName['Anouk:state'].me, 'na de robot is de mens weer aan de beurt');
-  console.log('socket-smoke OK — laatste logregels:', after.log.slice(-2));
+  console.log('privé-flow OK — laatste logregels:', after.log.slice(-2));
+
+  // --- Publieke kamer met auto-start ---
+  const tv2 = io(URL, opts);
+  let tv2State = null;
+  tv2.on('state', (s) => { tv2State = s; });
+  tv2.on('connect', () => tv2.emit('tv:join', {}));
+  await waitFor('TV2 in setup', () => tv2State && tv2State.room === null);
+  tv2.emit('room:create', { maxPlayers: 2, bots: 1, visibility: 'public' });
+  await waitFor('publieke kamer aangemaakt met robot', () => tv2State.room && tv2State.settings.visibility === 'public' && tv2State.playersJoined.length === 1);
+  const publicCode = tv2State.room;
+  console.log('publieke kamer:', publicCode);
+
+  const browser = io(URL, opts);
+  let seenList = null;
+  browser.on('publicRooms', (rooms) => { seenList = rooms; });
+  browser.emit('rooms:list');
+  await waitFor('publieke kamer in de lijst', () => seenList && seenList.some((r) => r.code === publicCode));
+
+  byName.Bram = io(URL, opts);
+  byName.Bram.on('state', (s) => { byName['Bram:state'] = s; });
+  byName.Bram.emit('player:join', { code: publicCode, name: 'Bram' });
+  await waitFor('publieke kamer gestart automatisch', () => tv2State.started && tv2State.state !== null);
+  console.log('publieke kamer vol → spel start automatisch');
+
+  browser.emit('rooms:list');
+  await waitFor('volle kamer verdwenen uit de lijst', () => seenList !== null && !seenList.some((r) => r.code === publicCode));
+
+  // Volle kamer: nieuwe speler geweigerd
+  let joinError = null;
+  const late = io(URL, opts);
+  late.on('error', (e) => { joinError = e.message; });
+  late.emit('player:join', { code: publicCode, name: 'Kees' });
+  await waitFor('volle kamer geweigerd', () => joinError !== null && (joinError.includes('vol') || joinError.includes('gestart')));
+  late.disconnect();
+  browser.disconnect();
+
+  // --- Statistieken ---
+  await waitFor('gamestats heeft /games-registratie', () => statsCalls.some((c) => c.url === '/games' && c.body && c.body.game === 'stapop'));
+  const starts = statsCalls.filter((c) => c.url === '/events/start' && c.body && c.body.game === 'stapop');
+  assert.ok(starts.length >= 2, 'elke spelstart is gepusht naar gamestats');
+  console.log('gamestats-pushes:', [...new Set(statsCalls.map((c) => c.url))].join(', '));
 
   byName.Anouk.disconnect();
+  byName.Bram.disconnect();
   tv.disconnect();
+  tv2.disconnect();
   server.kill();
+  gamestatsServer.close();
   await wait(300);
-  console.log('gebruikte poort:', PORT);
+  console.log('gebruikte poort:', PORT, '| gamestats-mock poort:', gamestatsPort);
   console.log('\nSmoke-test geslaagd.');
 }
 
 main().catch((err) => {
   console.error('SMOKE-TEST FAALT:', err.stack);
   console.error(serverLog);
-  server.kill();
   process.exit(1);
 });

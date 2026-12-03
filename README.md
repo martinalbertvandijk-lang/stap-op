@@ -35,16 +35,42 @@ dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
 ## Spelen
 
 1. `npm install && npm start`
-2. Open `http://<ip-van-de-server>:3000/` op het centrale scherm (gebruik het
-   netwerk-IP dat de server toont, niet localhost — anders kunnen telefoons de
-   QR-code niet volgen). Het scherm toont een QR-code die rechtstreeks naar de
-   speler-pagina met de juiste kamercode leidt.
-3. Spelers scannen de QR (of openen `http://<ip>:3000/speler`) en voeren alleen
-   nog hun naam in; de kamercode staat er al in.
-4. Druk op het centrale scherm op **Start het spel**.
+2. Open `http://<ip-van-de-server>:3000/stapop/` op het centrale scherm (gebruik
+   het netwerk-IP dat de server toont, niet localhost — anders kunnen telefoons
+   de QR-code niet volgen).
+3. Kies de kamerinstellingen: aantal spelers (2–4), aantal robots en
+   **privé of publiek**.
+4. Privé: spelers scannen de QR of openen `http://<ip>:3000/stapop/speler` en
+   voeren de kamercode in. Publiek: spelers kiezen de kamer in de lijst op
+   hun telefoon — als de kamer vol is, start het spel automatisch.
+5. Of druk zelf op **Start het spel** (minimaal 2 spelers, waarvan minimaal 1
+   mens).
 
 Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
 jezelf, bij een tegenstander of afleggen.
+
+## Kamers: privé of publiek
+
+- **Privé (🔒)** — alleen spelers met de kamercode (of QR) kunnen mee; het
+  spel start handmatig.
+- **Publiek (🌍)** — de kamer staat in de openbare kamerlijst op de
+  speler-pagina. Zodra de laatste plek bezet is start het spel automatisch en
+  verdwijnt de kamer uit de lijst; nieuwe spelers kunnen niet meer aansluiten.
+
+## Statistieken (gamestats)
+
+Het spel is gebouwd om in de **gamestats-container** te draaien (map `stapop`
+naast de FastAPI-service, zie de README van de `database`-repo):
+
+- alle pagina's staan onder `/stapop/`; alle overige verzoeken worden
+  doorgemiddeld (proxy) naar de gamestats-service;
+- statistieken worden via de gamestats-API gepusht (standaard
+  `http://127.0.0.1:8000`, instelbaar met `GAMESTATS_URL`):
+  registratie (`POST /games`), spelstart (`POST /events/start`), spelstop
+  (`POST /events/stop`) en per menselijke speler de gefietste kilometers als
+  score (`POST /events/score`);
+- is de gamestats-service niet bereikbaar, dan blijft het spel gewoon spelen en
+  verschijnt alleen een waarschuwing in de log.
 
 ## Structuur
 
@@ -52,7 +78,7 @@ jezelf, bij een tegenstander of afleggen.
 | ------- | ------ |
 | `game.js` | Spelengine: deck, stapels, regelcontrole, winst (zonder I/O) |
 | `bot.js` | Robotspeler: kiest een geldige, redelijk slimme zet |
-| `server.js` | Express + Socket.IO: kamers, TV- en spelersclients, acties, robotbeurten |
+| `server.js` | Express + Socket.IO: kamers (privé/publiek), matchmaking, robotbeurten, gamestats-push |
 | `public/index.html` | Centraal scherm: kamercode, km-standen, status, log |
 | `public/speler.html` | Telefoon: kaarthand, acties, tegenstanders |
 | `public/qrcode.js` | QR-generator (MIT, Kazuhiko Arase) voor de inscancode |
