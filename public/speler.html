@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Stap op! — Jouw kaarten</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
 <style>
   main { max-width: 520px; margin: 0 auto; padding: 18px; padding-bottom: 120px; }
   header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -51,6 +51,18 @@
     margin-top: 10px;
   }
   #joinScreen label { color: var(--muted); display: block; margin-top: 16px; }
+  .join-tabs { display: flex; gap: 8px; justify-content: center; margin: 18px 0 6px; }
+  .join-tabs button { flex: 0 1 auto; padding: 10px 18px; font-size: .95rem; }
+  .join-tabs button.chosen { outline: 3px solid var(--accent); }
+  #publicList { max-width: 360px; margin: 0 auto; text-align: left; }
+  #publicList .roomrow {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--panel); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer;
+  }
+  #publicList .roomrow:active { transform: scale(.98); }
+  #publicList .roomrow b { color: var(--accent); letter-spacing: .1em; }
+  #publicList .meta { color: var(--muted); font-size: .85rem; }
+  #publicList .empty { color: var(--muted); text-align: center; padding: 16px 0; }
 
   #actionSheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -72,11 +84,23 @@
 <main>
   <section id="joinScreen">
     <h1>🚲 Stap op!</h1>
-    <label>Kamercode van het centrale scherm</label>
-    <input id="codeInput" maxlength="4" autocomplete="off" placeholder="— — — —">
-    <label>Jouw naam</label>
-    <input id="nameInput" maxlength="16" autocomplete="off" placeholder="bijv. Kees">
-    <button id="joinBtn">Meedoen</button>
+    <div class="join-tabs">
+      <button id="tabPublic" class="chosen">🌐 Publieke kamer</button>
+      <button id="tabCode">🔐 Met code</button>
+    </div>
+    <div id="publicPane">
+      <label>Speel mee in een open kamer:</label>
+      <div id="publicList"><div class="empty">Zoeken naar kamers…</div></div>
+      <label>Of toch met een code meedoen?</label>
+      <button id="switchToCode" style="background:var(--panel2);color:var(--text);border:none;border-radius:999px;padding:10px 22px;font-weight:700;cursor:pointer">Code invoeren</button>
+    </div>
+    <div id="codePane" class="hidden">
+      <label>Kamercode van het centrale scherm</label>
+      <input id="codeInput" maxlength="4" autocomplete="off" placeholder="— — — —">
+      <label>Jouw naam</label>
+      <input id="nameInput" maxlength="16" autocomplete="off" placeholder="bijv. Kees">
+      <button id="joinBtn">Meedoen</button>
+    </div>
   </section>
 
   <section id="gameScreen" class="hidden">
@@ -106,13 +130,55 @@
   </div>
 </div>
 
-<script src="/socket.io/socket.io.js"></script>
-<script src="/ui.js"></script>
+<script src="/stapop/socket.io/socket.io.js"></script>
+<script src="ui.js"></script>
 <script>
-  const socket = io();
+  const socket = io({ path: '/stapop/socket.io' });
   const $ = (id) => document.getElementById(id);
   const prefill = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (prefill) $('codeInput').value = prefill;
+  if (prefill) {
+    showPane('code');
+    $('codeInput').value = prefill;
+  } else {
+    showPane('public');
+  }
+
+  function showPane(which) {
+    const isPublic = which === 'public';
+    $('tabPublic').classList.toggle('chosen', isPublic);
+    $('tabCode').classList.toggle('chosen', !isPublic);
+    $('publicPane').classList.toggle('hidden', !isPublic);
+    $('codePane').classList.toggle('hidden', isPublic);
+    if (isPublic) socket.emit('rooms:list');
+  }
+  $('tabPublic').addEventListener('click', () => showPane('public'));
+  $('tabCode').addEventListener('click', () => showPane('code'));
+  $('switchToCode').addEventListener('click', () => showPane('code'));
+
+  let publicRooms = [];
+  socket.on('publicRooms', (rooms) => {
+    publicRooms = rooms || [];
+    const list = $('publicList');
+    list.innerHTML = '';
+    if (!publicRooms.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'Geen open publieke kamers. Maak er zelf een op het centrale scherm.';
+      list.appendChild(empty);
+      return;
+    }
+    for (const room of publicRooms) {
+      const row = document.createElement('div');
+      row.className = 'roomrow';
+      row.innerHTML = `<b>${room.code}</b><span class="meta">${room.playersJoined.length}/${room.maxPlayers} spelers · ${room.freeSlots} vrij</span>`;
+      row.addEventListener('click', () => {
+        showPane('code');
+        $('codeInput').value = room.code;
+        $('nameInput').focus();
+      });
+      list.appendChild(row);
+    }
+  });
   let me = null;
   let currentState = null;
   let selectedCard = null;
