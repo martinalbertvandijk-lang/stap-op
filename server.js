@@ -191,7 +191,7 @@ function addSystemLog(room, text) {
 // Statistieken: push naar de gamestats-service (faalt nooit spel-berichtend).
 // ---------------------------------------------------------------------------
 
-function statsPost(pathName, body) {
+function statsPost(pathName, body, retriesLeft = 5) {
   const payload = JSON.stringify(body);
   const request = http.request(
     `${GAMESTATS_URL}${pathName}`,
@@ -209,6 +209,11 @@ function statsPost(pathName, body) {
   );
   request.on('timeout', () => request.destroy(new Error('timeout')));
   request.on('error', (err) => {
+    if (retriesLeft > 0) {
+      // De gamestats-service kan nog aan het opstarten zijn: later opnieuw.
+      setTimeout(() => statsPost(pathName, body, retriesLeft - 1), 2000);
+      return;
+    }
     console.warn(`gamestats push naar ${pathName} mislukt: ${err.message}`);
   });
   request.end(payload);
