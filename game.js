@@ -299,6 +299,7 @@ function publicState(game, forPlayerId) {
       id: p.id,
       name: p.name,
       stapopOpen: stapopOpen(p),
+      statusTop: statusTop(p),
       windTop: windTop(p),
       hazard: activeHazard(p),
       distances: { ...p.distances },

@@ -89,7 +89,7 @@ async function main() {
   server.kill();
   await wait(300);
   server = spawn('node', ['server.js'], {
-    env: { ...process.env, PORT: String(PORT), GAMESTATS_URL: `http://127.0.0.1:${gamestatsPort}` },
+    env: { ...process.env, PORT: String(PORT), GAMESTATS_URL: `http://127.0.0.1:${gamestatsPort}`, TURN_SECONDS: '3' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stdout.on('data', (d) => { serverLog += d; });
@@ -99,10 +99,16 @@ async function main() {
   assert.strictEqual(health.status, 200);
   assert.strictEqual(JSON.parse(health.body).ok, true);
 
-  for (const page of ['/stapop/', '/stapop/speler', '/stapop/speler.html', '/stapop/ui.js', '/stapop/style.css', '/stapop/qrcode.js']) {
+  for (const page of ['/stapop/', '/stapop/tv', '/stapop/speler', '/stapop/ui.js', '/stapop/style.css', '/stapop/qrcode.js']) {
     const res = await httpGet(PORT, page);
     assert.strictEqual(res.status, 200, page);
   }
+  const tvPage = await httpGet(PORT, '/stapop/tv');
+  assert.ok(tvPage.body.includes('setup'), '/stapop/tv serveert het centrale scherm');
+  const startPage = await httpGet(PORT, '/stapop/');
+  assert.ok(startPage.body.includes('homeScreen'), '/stapop/ serveert het telefoon-startscherm');
+  const spelerAlias = await httpGet(PORT, '/stapop/speler');
+  assert.ok(spelerAlias.body.includes('homeScreen'), '/stapop/speler blijft het telefoon-startscherm');
 
   const spelerPage = await httpGet(PORT, '/stapop/speler?code=K7PD');
   assert.ok(spelerPage.body.includes('joinScreen'), '/stapop/speler serveert de speler-pagina');
@@ -243,6 +249,23 @@ async function main() {
 
   host.disconnect();
   tv3.disconnect();
+
+  // --- Beurttimer: te lang wachten = laatste kaart automatisch afleggen ---
+  const timerHost = io(URL, opts);
+  let timerState = null;
+  timerHost.on('state', (msg) => { timerState = msg; });
+  timerHost.emit('room:create', { maxPlayers: 2, bots: 1, visibility: 'private', role: 'player', name: 'Els' });
+  await waitFor('timer-kamer aangemaakt', () => timerState && timerState.room && timerState.playersJoined.includes('Els'));
+  timerHost.emit('game:start');
+  await waitFor('timer-spel gestart', () => timerState && timerState.started && timerState.state);
+  const elsIdx = timerState.me;
+  await waitFor('automatisch afgelegd na te lang wachten', () => {
+    const st = timerState.state;
+    return st.log.some((l) => l.includes('wachtte te lang'));
+  }, 10000);
+  console.log('beurttimer OK — log:', timerState.state.log.filter((l) => l.includes('wachtte te lang')).slice(-1));
+  assert.ok(timerState.state.phase === 'playing', 'spel loopt gewoon door na de timer');
+  timerHost.disconnect();
 
   // --- Statistieken ---
   await waitFor('gamestats heeft /games-registratie', () => statsCalls.some((c) => c.url === '/games' && c.body && c.body.game === 'stapop'));

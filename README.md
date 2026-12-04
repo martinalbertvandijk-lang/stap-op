@@ -35,16 +35,25 @@ dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
 ## Spelen
 
 1. `npm install && npm start`
-2. Open `http://<ip-van-de-server>:3000/stapop/` op het centrale scherm (gebruik
+2. Telefoons openen `http://<ip-van-de-server>:3000/stapop/` — het
+   startscherm met de publieke kamerlijst en **Nieuwe kamer maken**.
+3. Het centrale scherm (TV/laptop) opent `http://<ip>:3000/stapop/tv` (gebruik
    het netwerk-IP dat de server toont, niet localhost — anders kunnen telefoons
-   de QR-code niet volgen).
-3. Kies de kamerinstellingen: aantal spelers (2–4), aantal robots en
-   **privé of publiek**.
+   de QR-code niet volgen). Maak daar een kamer óf koppel via de kamercode aan
+   een kamer die op een telefoon is gemaakt.
 4. Privé: spelers scannen de QR of openen `http://<ip>:3000/stapop/speler` en
    voeren de kamercode in. Publiek: spelers kiezen de kamer in de lijst op
    hun telefoon — als de kamer vol is, start het spel automatisch.
 5. Of druk zelf op **Start het spel** (minimaal 2 spelers, waarvan minimaal 1
    mens).
+
+**Spelregels onderweg:**
+- Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
+  jezelf, bij een tegenstander of afleggen (afleggen mag altijd).
+- Per beurt is maximaal **20 seconden** bedenktijd; daarna wordt de laatst
+  getrokken kaart automatisch afgelegd, zodat het spel nooit vastloopt.
+- Legt iemand een hindernis of Tegenwind bij jou neer, dan verschijnt er een
+  groot waarschuwingsscherm met wie het deed en wat je moet doen.
 
 Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
 jezelf, bij een tegenstander of afleggen.
