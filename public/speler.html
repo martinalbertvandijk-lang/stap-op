@@ -21,10 +21,11 @@
   #myStatus { display: flex; flex-wrap: wrap; gap: 6px; }
 
   .opponent {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; flex-direction: column; gap: 8px;
     background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
     font-weight: 600;
   }
+  .opponent .rowline { display: flex; align-items: center; gap: 10px; }
   .opponent .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
   .opponent .badge { font-size: .68rem; padding: 2px 8px; }
   .opponent.target { outline: 2px solid var(--accent); cursor: pointer; }
@@ -241,6 +242,7 @@
     if (myP.windTop === 'meewind') status.appendChild(badge('💨 Wind mee', 'wind'));
     if (myP.windTop === 'tegenwind') status.appendChild(badge('🌪 Tegenwind', 'off'));
     if (myP.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[myP.hazard], 'off'));
+    status.appendChild(etappeChips(myP.distances));
 
     const opps = $('opponents');
     opps.innerHTML = '';
@@ -249,6 +251,8 @@
       const row = document.createElement('div');
       row.className = 'opponent' + (attackMode ? ' target' : '');
       row.dataset.idx = idx;
+      const top = document.createElement('span');
+      top.className = 'rowline';
       const nm = document.createElement('span');
       nm.textContent = p.name + ' · ' + p.total + ' km';
       const badges = document.createElement('span');
@@ -257,7 +261,9 @@
       if (p.windTop === 'tegenwind') badges.appendChild(badge('🌪', 'off'));
       if (p.windTop === 'meewind') badges.appendChild(badge('💨', 'wind'));
       if (p.hazard) badges.appendChild(badge('⛔', 'off'));
-      row.append(nm, badges);
+      top.append(nm, badges);
+      row.appendChild(top);
+      row.appendChild(etappeChips(p.distances));
       if (attackMode) {
         row.addEventListener('click', () => {
           closeSheet();
@@ -302,13 +308,7 @@
 
     const attackBtn = document.createElement('button');
     attackBtn.textContent = 'Bij tegenstander…';
-    attackBtn.addEventListener('click', () => {
-      attackMode = true;
-      $('sheetTitle').textContent = CARD_NAMES[card] + ' — tik op een tegenstander';
-      row.innerHTML = '';
-      row.appendChild(attackBtn);
-      renderGame(currentState);
-    });
+    attackBtn.addEventListener('click', () => enterAttack(card));
     row.appendChild(attackBtn);
 
     const discardBtn = document.createElement('button');
@@ -324,9 +324,45 @@
     renderGame(currentState);
   }
 
+  // In aanvalsmodus blijven 'Bij mij spelen' en 'Afleggen' bereikbaar en
+  // verschijnt een Terug-knop, zodat je nooit vast komt te zitten.
+  function enterAttack(card) {
+    const row = $('sheetActions');
+    attackMode = true;
+    $('sheetTitle').textContent = CARD_NAMES[card] + ' — tik hieronder op een tegenstander';
+    row.innerHTML = '';
+
+    const selfBtn = document.createElement('button');
+    selfBtn.className = 'primary';
+    selfBtn.textContent = 'Bij mij spelen';
+    selfBtn.addEventListener('click', () => {
+      closeSheet();
+      socket.emit('action', { kind: 'self', card });
+      selectedCard = null;
+    });
+    row.appendChild(selfBtn);
+
+    const backBtn = document.createElement('button');
+    backBtn.textContent = '↩ Terug';
+    backBtn.addEventListener('click', () => openSheet(card));
+    row.appendChild(backBtn);
+
+    const discardBtn = document.createElement('button');
+    discardBtn.textContent = 'Afleggen';
+    discardBtn.addEventListener('click', () => {
+      closeSheet();
+      socket.emit('action', { kind: 'afleggen', card });
+      selectedCard = null;
+    });
+    row.appendChild(discardBtn);
+
+    renderGame(currentState);
+  }
+
   function closeSheet() {
     $('actionSheet').classList.add('hidden');
     attackMode = false;
+    selectedCard = null;
     renderGame(currentState);
   }
 
