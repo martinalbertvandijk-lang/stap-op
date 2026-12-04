@@ -474,8 +474,18 @@ app.use((req, res, next) => {
   proxyToGamestats(req, res);
 });
 
-app.use(BASE_PATH, express.static(path.join(__dirname, 'public')));
+app.use(
+  BASE_PATH,
+  express.static(path.join(__dirname, 'public'), {
+    // HTML altijd versie leveren: anders blijft een telefoon na een deploy de
+    // oude pagina uit de cache tonen ("ik zie geen startscherm").
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  })
+);
 app.get(`${BASE_PATH}/speler`, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'public', 'speler.html'));
 });
 
