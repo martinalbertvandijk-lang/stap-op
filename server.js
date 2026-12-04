@@ -24,6 +24,9 @@ const GAMESTATS_URL = (process.env.GAMESTATS_URL || 'http://127.0.0.1:8000').rep
 const rooms = new Map();
 const socketRooms = new Map();
 
+// Maximale bedenktijd per beurt (seconden, instelbaar voor tests).
+const TURN_SECONDS = Math.max(2, Number(process.env.TURN_SECONDS) || 20);
+
 function randomCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
@@ -47,6 +50,7 @@ function createRoom(settings) {
     players: [],
     tvSocketId: null,
     botTimer: null,
+    turnTimer: null,
     statsPushed: false,
     settings: { maxPlayers, bots, visibility: settings.visibility },
   };
@@ -126,6 +130,38 @@ function clearBotTimer(room) {
   }
 }
 
+function clearTurnTimer(room) {
+  if (room.turnTimer) {
+    clearTimeout(room.turnTimer);
+    room.turnTimer = null;
+  }
+}
+
+// Mensen krijgen maximaal TURN_SECONDS bedenktijd; daarna wordt de laatst
+// getrokken kaart automatisch afgelegd zodat het spel nooit vastloopt.
+function scheduleTurnTimer(room) {
+  clearTurnTimer(room);
+  if (!room.started || !room.game || room.game.phase !== 'playing') return;
+  const current = room.players[room.game.turn];
+  if (!current || !current.socketId) return; // robots hebben hun eigen timer
+  room.turnTimer = setTimeout(() => {
+    if (!room.started || !room.game || room.game.phase !== 'playing') return;
+    const idx = room.game.turn;
+    const player = room.players[idx];
+    if (!player || !player.socketId) return;
+    const hand = room.game.players[idx].hand;
+    const card = hand[hand.length - 1];
+    if (!card) return;
+    gameLib.addLog(room.game, `\u23f1 ${player.name} wachtte te lang (${TURN_SECONDS} s) \u2014 de laatst getrokken kaart wordt afgelegd.`);
+    const result = gameLib.playCard(room.game, idx, { kind: 'afleggen', card });
+    if (!result.ok) return;
+    emitState(room);
+    maybePushStats(room);
+    scheduleBotTurn(room);
+    scheduleTurnTimer(room);
+  }, TURN_SECONDS * 1000);
+}
+
 function scheduleBotTurn(room) {
   if (!room.started || !room.game || room.game.phase !== 'playing') return;
   const current = room.players[room.game.turn];
@@ -144,6 +180,7 @@ function scheduleBotTurn(room) {
     emitState(room);
     maybePushStats(room);
     scheduleBotTurn(room);
+    scheduleTurnTimer(room);
   }, 1200 + Math.floor(Math.random() * 800));
 }
 
@@ -173,6 +210,7 @@ function handleLeave(socket) {
         room.started = false;
         room.game = null;
         clearBotTimer(room);
+        clearTurnTimer(room);
         addSystemLog(room, 'Te weinig spelers over: het spel is gestopt.');
       }
     }
@@ -261,6 +299,7 @@ function startGame(room) {
   broadcastPublicRooms();
   pushStatsStart(room);
   scheduleBotTurn(room);
+  scheduleTurnTimer(room);
 }
 
 io.on('connection', (socket) => {
@@ -415,29 +454,33 @@ io.on('connection', (socket) => {
     room.game = null;
     room.statsPushed = false;
     clearBotTimer(room);
+    clearTurnTimer(room);
     emitState(room);
     broadcastPublicRooms();
   });
 
-  socket.on('action', ({ kind, card, target } = {}) => {
+  socket.on('action', ({ kind, card, target } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
     const entry = socketRooms.get(socket.id);
-    if (!entry || entry.role !== 'player') return;
+    if (!entry || entry.role !== 'player') return reply({ ok: false, error: 'Je bent geen speler in deze kamer.' });
     const room = rooms.get(entry.code);
-    if (!room || !room.started || !room.game) return;
+    if (!room || !room.started || !room.game) return reply({ ok: false, error: 'Er is geen spel bezig.' });
     const player = findPlayerBySocket(room, socket.id);
-    if (!player) return;
+    if (!player) return reply({ ok: false, error: 'Je bent geen speler in deze kamer.' });
     if (typeof card !== 'string' || !gameLib.CARD_NAMES[card]) {
       emitError(socket, 'Onbekende kaart.');
-      return;
+      return reply({ ok: false, error: 'Onbekende kaart.' });
     }
     const result = gameLib.playCard(room.game, player.playerId, { kind, card, target });
     if (!result.ok) {
       emitError(socket, result.error);
-      return;
+      return reply({ ok: false, error: result.error });
     }
     emitState(room);
     maybePushStats(room);
     scheduleBotTurn(room);
+    scheduleTurnTimer(room);
+    reply({ ok: true });
   });
 
   socket.on('disconnect', () => handleLeave(socket));
@@ -484,9 +527,16 @@ app.use(
     },
   })
 );
+// Telefoon-startscherm (oude QR's en bladwijzers blijven werken).
 app.get(`${BASE_PATH}/speler`, (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(__dirname, 'public', 'speler.html'));
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Centraal scherm (was /stapop/ — die pagina is nu het telefoon-startscherm).
+app.get(`${BASE_PATH}/tv`, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', 'tv.html'));
 });
 
 app.get(`${BASE_PATH}/health`, (_req, res) => {
@@ -508,11 +558,11 @@ function lanUrls(port) {
 server.listen(PORT, () => {
   statsPost('/games', { game: 'stapop' });
   console.log(`Stap op server draait op http://localhost:${PORT}${BASE_PATH}`);
-  console.log(`Centraal scherm:    http://localhost:${PORT}${BASE_PATH}/`);
-  console.log(`Telefoon (speler): http://localhost:${PORT}${BASE_PATH}/speler`);
+  console.log(`Telefoons (startscherm): http://localhost:${PORT}${BASE_PATH}/`);
+  console.log(`Centraal scherm (TV):    http://localhost:${PORT}${BASE_PATH}/tv`);
   console.log(`gamestats-API: ${GAMESTATS_URL} (zet GAMESTATS_URL om dit te wijzigen)`);
   for (const url of lanUrls(PORT)) {
-    console.log(`Op je eigen netwerk: ${url}${BASE_PATH}/  (hoofdscherm) en ${url}${BASE_PATH}/speler (telefoons)`);
+    console.log(`Op je eigen netwerk: ${url}${BASE_PATH}/ (telefoons) en ${url}${BASE_PATH}/tv (centraal scherm)`);
   }
 });
 
