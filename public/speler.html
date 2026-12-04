@@ -266,10 +266,10 @@
       row.appendChild(etappeChips(p.distances));
       if (attackMode) {
         row.addEventListener('click', () => {
+          const card = selectedCard; // eerst vastleggen: closeSheet wist selectedCard
           closeSheet();
-          socket.emit('action', { kind: 'attack', card: selectedCard, target: idx });
-          selectedCard = null;
-          attackMode = false;
+          if (!card) return;
+          socket.emit('action', { kind: 'attack', card, target: idx });
         });
       }
       opps.appendChild(row);
