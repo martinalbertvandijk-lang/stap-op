@@ -50,8 +50,16 @@ dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
 **Spelregels onderweg:**
 - Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
   jezelf, bij een tegenstander of afleggen (afleggen mag altijd).
-- Per beurt is maximaal **20 seconden** bedenktijd; daarna wordt de laatst
-  getrokken kaart automatisch afgelegd, zodat het spel nooit vastloopt.
+- Per beurt is maximaal **20 seconden** bedenktijd; rechtsboven op je telefoon
+  loopt een teller mee die onder de 3 seconden rood knippert. Is de tijd om,
+  dan wordt de laatst getrokken kaart automatisch afgelegd, zodat het spel
+  nooit vastloopt.
+- Bij een hindernis-kaart staat er alleen een tegenstander-knop als die ergens
+  gelegd mag worden; met precies één geldig doelwit speelt de kaart direct uit,
+  zonder extra keuze.
+- Verliest je telefoon even de verbinding (scherm uit, app-wissel,
+  wifi-wissel)? Dan komt hij vanzelf terug in het lopende potje op je oude
+  plek — gewoon doorspelen waar je was.
 - Legt iemand een hindernis of Tegenwind bij jou neer, dan verschijnt er een
   groot waarschuwingsscherm met wie het deed en wat je moet doen.
 

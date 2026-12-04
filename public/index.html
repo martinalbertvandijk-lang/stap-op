@@ -29,6 +29,7 @@
   .opponent .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
   .opponent .badge { font-size: .68rem; padding: 2px 8px; }
   .opponent.target { outline: 2px solid var(--accent); cursor: pointer; }
+  .opponent.dim { opacity: .45; }
 
   #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
   #hand .card-chip {
@@ -240,7 +241,7 @@
 </div>
 
 <div id="attackBar" class="hidden">
-  <span>⚔️ Tik op een tegenstander…</span>
+  <span>⚔️ Tik op een gemarkeerde tegenstander…</span>
   <button id="attackCancel">Annuleren</button>
 </div>
 
@@ -348,6 +349,45 @@
     showToast(e.message);
   });
 
+  // ---------- Sessie: terugkomen na onderbreking of paginaherlaad ----------
+  // De server geeft elk spelerslot een onzichtbaar token. Daarmee kan de
+  // telefoon bij het opnieuw verbinden (scherm uit, app-wissel, wifi-wissel)
+  // zijn oude plek in het spel terughalen in plaats van de melding
+  // 'je bent geen speler in deze kamer' te krijgen.
+  function saveSession(msg) {
+    try {
+      if (msg && msg.room && msg.myToken) {
+        localStorage.setItem('stapopSession', JSON.stringify({ code: msg.room, token: msg.myToken }));
+      }
+    } catch (err) { /* private mode: geen opslag, geen probleem */ }
+  }
+  function loadSession() {
+    try { return JSON.parse(localStorage.getItem('stapopSession') || 'null'); }
+    catch (err) { return null; }
+  }
+  function clearSession() {
+    try { localStorage.removeItem('stapopSession'); } catch (err) {}
+  }
+
+  socket.on('connect', () => {
+    const s = loadSession();
+    if (s && s.code && s.token) socket.emit('player:rejoin', { code: s.code, token: s.token });
+  });
+
+  socket.on('rejoin:failed', () => {
+    clearSession();
+    if (!currentState || !currentState.room || !currentState.started) return; // nog nergens in het spel: niets doen
+    // Het potje bestaat niet meer (bijv. iedereen weg): netjes terug naar het startscherm.
+    currentState = null;
+    me = null;
+    resetInteraction();
+    stopTurnTimer();
+    $('gameScreen').classList.add('hidden');
+    $('joinScreen').classList.add('hidden');
+    showScreen('home');
+    showToast('Het potje is niet meer actief — je kunt een nieuwe kamer starten.');
+  });
+
   // Alle spelacties lopen via doAction: eerst de interface resetten, dan
   // versturen; de server bevestigt met een ack (foutmelding komt als toast).
   function doAction(action, okText) {
@@ -362,6 +402,7 @@
   socket.on('state', (msg) => {
     me = msg.me;
     currentState = msg;
+    saveSession(msg);
     if (!msg.started) {
       $('gameScreen').classList.add('hidden');
       $('actionSheet').classList.add('hidden');
@@ -575,10 +616,14 @@
 
     const opps = $('opponents');
     opps.innerHTML = '';
+    // In aanvalsmodus zijn alleen tegenstanders aanklikbaar waar de kaart
+    // volgens de spelregels gelegd mag worden.
+    const attackables = (attackMode && selectedCard) ? eligibleTargets(st, selectedCard) : [];
     st.players.forEach((p, idx) => {
       if (idx === me) return;
+      const canTarget = attackables.includes(idx);
       const row = document.createElement('div');
-      row.className = 'opponent' + (attackMode ? ' target' : '');
+      row.className = 'opponent' + (canTarget ? ' target' : (attackMode ? ' dim' : ''));
       row.dataset.idx = idx;
       const top = document.createElement('span');
       top.className = 'rowline';
@@ -592,7 +637,7 @@
       top.append(nm, badges);
       row.appendChild(top);
       row.appendChild(etappeChips(p.distances));
-      if (attackMode) {
+      if (canTarget) {
         row.addEventListener('click', () => {
           const card = selectedCard; // eerst vastleggen
           if (!card) return;
@@ -628,10 +673,24 @@
     selfBtn.addEventListener('click', () => doAction({ kind: 'self', card }));
     row.appendChild(selfBtn);
 
-    const attackBtn = document.createElement('button');
-    attackBtn.textContent = 'Bij tegenstander…';
-    attackBtn.addEventListener('click', () => enterAttack(card));
-    row.appendChild(attackBtn);
+    // De tegenstander-knop bestaat alleen voor kaarten die volgens de regels
+    // bij een tegenstander gelegd mogen worden. Met precies één geldig doel
+    // speel je direct, zonder nog een keer te hoeven kiezen.
+    const targets = eligibleTargets(currentState && currentState.state, card);
+    if (targets.length === 1) {
+      const tgt = targets[0];
+      const tName = currentState.state.players[tgt].name;
+      const quickBtn = document.createElement('button');
+      quickBtn.className = 'primary';
+      quickBtn.textContent = 'Bij ' + tName + ' leggen';
+      quickBtn.addEventListener('click', () => doAction({ kind: 'attack', card, target: tgt }, CARD_NAMES[card] + ' → ' + tName));
+      row.appendChild(quickBtn);
+    } else if (targets.length > 1) {
+      const attackBtn = document.createElement('button');
+      attackBtn.textContent = 'Bij tegenstander…';
+      attackBtn.addEventListener('click', () => enterAttack(card));
+      row.appendChild(attackBtn);
+    }
 
     const discardBtn = document.createElement('button');
     discardBtn.textContent = 'Afleggen';
@@ -640,6 +699,23 @@
 
     sheet.classList.remove('hidden');
     renderGame(currentState);
+  }
+
+  // Tegenstanders waar deze kaart volgens de spelregels bij gelegd mag worden:
+  // hindernissen alleen bij wie Stap op! open heeft liggen, Tegenwind bij wie
+  // nog geen Tegenwind heeft.
+  function eligibleTargets(st, card) {
+    if (!st || !st.players) return [];
+    const hazards = ['lekkeband', 'overweg', 'jeugdherberg'];
+    return st.players
+      .map((p, i) => ({ p, i }))
+      .filter(({ p, i }) => {
+        if (i === me) return false;
+        if (card === 'tegenwind') return p.windTop !== 'tegenwind';
+        if (hazards.includes(card)) return !!p.stapopOpen;
+        return false;
+      })
+      .map((x) => x.i);
   }
 
   // In aanvalsmodus verdwijnt de grote sheet en verschijnt er een smalle balk

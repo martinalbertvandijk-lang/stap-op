@@ -3,6 +3,7 @@
 const path = require('path');
 const http = require('http');
 const os = require('os');
+const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 
@@ -35,6 +36,13 @@ function randomCode() {
     for (let i = 0; i < 4; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
   } while (rooms.has(code));
   return code;
+}
+
+// Elke speler krijgt een onzichtbaar sessietoken. Bij een korte
+// verbindingsonderbreking (scherm uit, app-wissel, wifi-wissel) kan de telefoon
+// daarmee opnieuw aansluiten zonder zijn plek in het spel te verliezen.
+function newToken() {
+  return crypto.randomBytes(12).toString('hex');
 }
 
 function createRoom(settings) {
@@ -116,6 +124,7 @@ function emitState(room) {
     io.to(p.socketId).emit('state', {
       role: 'player',
       me: p.playerId,
+      myToken: p.token || null,
       ...meta,
       state: room.started ? gameLib.publicState(room.game, p.playerId) : null,
     });
@@ -150,13 +159,15 @@ function scheduleTurnTimer(room) {
   clearTurnTimer(room);
   if (!room.started || !room.game || room.game.phase !== 'playing') return;
   const current = room.players[room.game.turn];
-  if (!current || !current.socketId) return; // robots hebben hun eigen timer
+  if (!current || current.isBot) return; // robots hebben hun eigen timer
+  // Ook een speler die even de verbinding kwijt is krijgt de automaat:
+  // het spel loopt gewoon door tot die terugkomt.
   room.turnDeadline = Date.now() + TURN_SECONDS * 1000;
   room.turnTimer = setTimeout(() => {
     if (!room.started || !room.game || room.game.phase !== 'playing') return;
     const idx = room.game.turn;
     const player = room.players[idx];
-    if (!player || !player.socketId) return;
+    if (!player || player.isBot) return;
     const hand = room.game.players[idx].hand;
     const card = hand[hand.length - 1];
     if (!card) return;
@@ -209,28 +220,49 @@ function handleLeave(socket) {
   } else {
     const player = findPlayerBySocket(room, socket.id);
     if (player) {
-      addSystemLog(room, `${player.name} is weggegaan.`);
-      room.players = room.players.filter((p) => p !== player);
-      if (room.started && room.players.length >= MIN_PLAYERS) {
+      if (room.started && room.game) {
+        // Tijdens het spel zijn telefoons regelmatig even weg (scherm uit,
+        // app-wissel, wissel wifi/mobiel). De plek blijft bewaard: met het
+        // sessietoken komt de speler vanzelf weer terug (player:rejoin).
+        player.socketId = null;
+        addSystemLog(room, `${player.name} verloor de verbinding \u2014 kan opnieuw meekomen.`);
+      } else {
+        addSystemLog(room, `${player.name} is weggegaan.`);
+        room.players = room.players.filter((p) => p !== player);
+        // In de lobby opnieuw nummeren zodat `me` in de state klopt. Tijdens het
+        // spel worden plekken nooit verwijderd, dus daar blijft alles op zijn plaats.
         room.players.forEach((p, i) => { p.playerId = i; });
-      }
-      if (room.started && room.players.length < MIN_PLAYERS) {
-        room.started = false;
-        room.game = null;
-        clearBotTimer(room);
-        clearTurnTimer(room);
-        addSystemLog(room, 'Te weinig spelers over: het spel is gestopt.');
       }
     }
   }
   // Kamer zonder spelers en zonder centraal scherm mag niet blijven rondslingeren
-  // (anders blijft hij voor altijd in de publieke kamerslijst staan).
+  // (anders blijft hij voor altijd in de publieke kamerslijst staan). Tijdens een
+  // lopend spel geven we nog even kans om terug te komen en ruimen later op.
   if (!room.players.some((p) => p.socketId) && !room.tvSocketId) {
-    clearBotTimer(room);
-    rooms.delete(room.code);
+    if (room.started && room.game) {
+      scheduleEmptyRoomGc(room);
+    } else {
+      clearBotTimer(room);
+      clearTurnTimer(room);
+      rooms.delete(room.code);
+    }
   }
   emitState(room);
   broadcastPublicRooms();
+}
+
+// Lopend spel waar even niemand meer verbonden is: na 5 minuten alsnog opruimen.
+function scheduleEmptyRoomGc(room) {
+  if (room.gcTimer) return;
+  room.gcTimer = setTimeout(() => {
+    room.gcTimer = null;
+    if (!rooms.has(room.code)) return;
+    if (!room.players.some((p) => p.socketId) && !room.tvSocketId) {
+      clearBotTimer(room);
+      clearTurnTimer(room);
+      rooms.delete(room.code);
+    }
+  }, 5 * 60 * 1000);
 }
 
 function addSystemLog(room, text) {
@@ -336,7 +368,7 @@ io.on('connection', (socket) => {
         return;
       }
       const room = createRoom(settings);
-      room.players.push({ socketId: socket.id, name: cleanName, playerId: room.players.length });
+      room.players.push({ socketId: socket.id, name: cleanName, playerId: room.players.length, token: newToken() });
       socketRooms.set(socket.id, { code: room.code, role: 'player' });
       socket.join(room.code);
       emitState(room);
@@ -397,7 +429,7 @@ io.on('connection', (socket) => {
       return;
     }
     const playerId = room.players.length;
-    room.players.push({ socketId: socket.id, name: cleanName, playerId });
+    room.players.push({ socketId: socket.id, name: cleanName, playerId, token: newToken() });
     socketRooms.set(socket.id, { code: roomCode, role: 'player' });
     socket.join(roomCode);
     emitState(room);
@@ -410,6 +442,24 @@ io.on('connection', (socket) => {
     ) {
       startGame(room);
     }
+  });
+
+  // Opnieuw aansluiten na een onderbreking (of paginaherlaad) midden in een spel.
+  // De telefoon bewaart zijn sessietoken; hiermee krijgt hij zijn oude plek terug.
+  socket.on('player:rejoin', ({ code, token } = {}) => {
+    const roomCode = String(code || '').toUpperCase().trim();
+    const room = rooms.get(roomCode);
+    const player = room && room.players.find((p) => p.token === token);
+    if (!player) {
+      socket.emit('rejoin:failed', { message: 'Sessie verlopen \u2014 log opnieuw in.' });
+      return;
+    }
+    player.socketId = socket.id;
+    socketRooms.set(socket.id, { code: roomCode, role: 'player' });
+    socket.join(roomCode);
+    addSystemLog(room, `${player.name} is weer verbonden.`);
+    emitState(room);
+    broadcastPublicRooms();
   });
 
   socket.on('bot:add', () => {

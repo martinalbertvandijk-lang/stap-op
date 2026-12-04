@@ -270,6 +270,37 @@ async function main() {
   assert.ok(timerState.state.phase === 'playing', 'spel loopt gewoon door na de timer');
   timerHost.disconnect();
 
+  // --- Herverbinden: plek bewaard, afleggen werkt na terugkomst weer ---
+  const rj = io(URL, opts);
+  let rjState = null;
+  rj.on('state', (m) => { rjState = m; });
+  rj.emit('room:create', { maxPlayers: 2, bots: 1, visibility: 'private', role: 'player', name: 'Rik' });
+  await waitFor('rejoin-kamer aangemaakt', () => rjState && rjState.room && rjState.playersJoined.includes('Rik'));
+  const rjCode = rjState.room;
+  const rjToken = rjState.myToken;
+  const rjMe = rjState.me;
+  assert.ok(rjToken, 'speler krijgt een sessietoken');
+  rj.emit('game:start');
+  await waitFor('rejoin-spel gestart', () => rjState && rjState.started && rjState.state);
+  rj.disconnect();
+  await wait(200);
+
+  const rj2 = io(URL, opts);
+  let rj2State = null;
+  rj2.on('state', (m) => { rj2State = m; });
+  rj2.on('connect', () => {
+    rj2.emit('player:rejoin', { code: rjCode, token: rjToken });
+  });
+  await waitFor('opnieuw verbonden met oude plek', () => rj2State && rj2State.started && rj2State.state);
+  assert.strictEqual(rj2State.me, rjMe, 'Rik heeft weer zijn oude plek');
+  await waitFor('Rik is aan de beurt', () => rj2State.state.players[rj2State.me] && rj2State.state.players[rj2State.me].isTurn, 15000);
+  const rjHand = rj2State.state.players[rj2State.me].hand;
+  const rjCard = rjHand[rjHand.length - 1];
+  const rjRes = await new Promise((resolve) => rj2.emit('action', { kind: 'afleggen', card: rjCard }, resolve));
+  assert.ok(rjRes.ok, 'afleggen na herverbinding lukt: ' + (rjRes && rjRes.error));
+  console.log('herverbinden OK — plek bewaard en afleggen werkt weer');
+  rj2.disconnect();
+
   // --- Statistieken ---
   await waitFor('gamestats heeft /games-registratie', () => statsCalls.some((c) => c.url === '/games' && c.body && c.body.game === 'stapop'));
   const starts = statsCalls.filter((c) => c.url === '/events/start' && c.body && c.body.game === 'stapop');
