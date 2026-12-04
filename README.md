@@ -62,6 +62,11 @@ dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
   plek — gewoon doorspelen waar je was.
 - Legt iemand een hindernis of Tegenwind bij jou neer, dan verschijnt er een
   groot waarschuwingsscherm met wie het deed en wat je moet doen.
+- Als het potje klaar is krijgt elke speler een eindscherm met drie opties:
+  **opnieuw spelen met dezelfde spelers**, **naar het hoofdscherm**, of een
+  **evaluatie** (sterren + opmerking) die via de gamestats-API wordt opgeslagen.
+- Gaat een speler midden in een potje weg, dan neemt een robot zijn kaarten
+  over zodat het spel gewoon doorgaat.
 
 Elke beurt: automatisch een kaart trekken, daarna één kaart spelen — bij
 jezelf, bij een tegenstander of afleggen.

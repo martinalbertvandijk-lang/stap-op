@@ -207,7 +207,7 @@ function findPlayerBySocket(room, socketId) {
   return room.players.find((p) => p.socketId === socketId);
 }
 
-function handleLeave(socket) {
+function handleLeave(socket, explicit = false) {
   const entry = socketRooms.get(socket.id);
   if (!entry) return;
   const room = rooms.get(entry.code);
@@ -220,17 +220,23 @@ function handleLeave(socket) {
   } else {
     const player = findPlayerBySocket(room, socket.id);
     if (player) {
-      if (room.started && room.game) {
+      if (room.started && room.game && room.game.phase !== 'finished' && !explicit) {
         // Tijdens het spel zijn telefoons regelmatig even weg (scherm uit,
         // app-wissel, wissel wifi/mobiel). De plek blijft bewaard: met het
         // sessietoken komt de speler vanzelf weer terug (player:rejoin).
         player.socketId = null;
         addSystemLog(room, `${player.name} verloor de verbinding \u2014 kan opnieuw meekomen.`);
+      } else if (room.started && room.game && room.game.phase !== 'finished' && explicit) {
+        // Iemand kiest zelf voor 'Naar hoofdscherm' tijdens het potje: de
+        // robot speelt zijn kaarten bij, zodat het spel gewoon doorloopt.
+        player.socketId = null;
+        player.isBot = true;
+        addSystemLog(room, `${player.name} is weggegaan \u2014 een robot neemt het over.`);
       } else {
         addSystemLog(room, `${player.name} is weggegaan.`);
         room.players = room.players.filter((p) => p !== player);
-        // In de lobby opnieuw nummeren zodat `me` in de state klopt. Tijdens het
-        // spel worden plekken nooit verwijderd, dus daar blijft alles op zijn plaats.
+        // Opnieuw nummeren zodat `me` in de state klopt (het spel zelf is hier
+        // klaar of nog niet begonnen, dus de engine-indexen spelen niet).
         room.players.forEach((p, i) => { p.playerId = i; });
       }
     }
@@ -325,7 +331,7 @@ function pushStatsEnd(room) {
 }
 
 function maybePushStats(room) {
-  if (room.started && room.game && room.game.phase === 'klaar') {
+  if (room.started && room.game && room.game.phase === 'finished') {
     pushStatsEnd(room);
   }
 }
@@ -515,6 +521,46 @@ io.on('connection', (socket) => {
     clearTurnTimer(room);
     emitState(room);
     broadcastPublicRooms();
+  });
+
+  // Direct opnieuw spelen met dezelfde spelers (bots + mensen blijven zitten).
+  // De knop staat alleen bij het eindscherm, maar de server accepteert hem ook
+  // tussendoor (een potje voortijd opnieuw beginnen).
+  socket.on('game:replay', () => {
+    const entry = socketRooms.get(socket.id);
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) return;
+    const room = rooms.get(entry.code);
+    if (!room || !room.started || !room.game) return;
+    if (room.players.length < MIN_PLAYERS) return;
+    clearBotTimer(room);
+    clearTurnTimer(room);
+    startGame(room);
+  });
+
+  // Speler verlaat vrijwillig de kamer (bijv. via 'Naar hoofdscherm').
+  socket.on('player:leave', () => {
+    handleLeave(socket, true);
+  });
+
+  // Evaluatie van een speler opslaan via de gamestats-API.
+  socket.on('evaluation:submit', ({ stars, comment } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
+    const entry = socketRooms.get(socket.id);
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) {
+      return reply({ ok: false, error: 'Je bent geen speler in deze kamer.' });
+    }
+    const nStars = Math.round(Number(stars));
+    if (!(nStars >= 1 && nStars <= 5)) {
+      return reply({ ok: false, error: 'Kies eerst een aantal sterren (1 t/m 5).' });
+    }
+    let cleanComment = typeof comment === 'string' ? comment.trim().slice(0, 500) : '';
+    statsPost('/evaluations', {
+      game: 'stapop',
+      stars: nStars,
+      ...(cleanComment ? { comment: cleanComment } : {}),
+      timestamp: new Date().toISOString(),
+    });
+    reply({ ok: true });
   });
 
   socket.on('action', ({ kind, card, target } = {}, ack) => {
