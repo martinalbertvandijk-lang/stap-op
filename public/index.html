@@ -19,6 +19,16 @@
   .section-title { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 8px; }
 
   #myStatus { display: flex; flex-wrap: wrap; gap: 6px; }
+  #endPanel { background: var(--card, rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  #endPanel h2 { margin: 0 0 10px; }
+  .endbtns { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  #starRow { display: flex; gap: 6px; margin: 6px 0 10px; }
+  #starRow button { font-size: 1.8rem; background: none; border: none; cursor: pointer; filter: grayscale(1); opacity: .55; padding: 0 2px; }
+  #starRow button.chosen { filter: none; opacity: 1; }
+  #evalComment { width: 100%; box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25); color: inherit; padding: 8px; font: inherit; margin-bottom: 8px; resize: vertical; }
+  #evalBox button.primary { width: 100%; }
+  #evalBox.sent { opacity: .6; pointer-events: none; }
+  #evalBox.sent #evalSend::after { content: ' ✓ verstuurd'; }
 
   .opponent {
     display: flex; flex-direction: column; gap: 8px;
@@ -29,6 +39,7 @@
   .opponent .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
   .opponent .badge { font-size: .68rem; padding: 2px 8px; }
   .opponent.target { outline: 2px solid var(--accent); cursor: pointer; }
+  .opponent.dim { opacity: .45; }
 
   #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
   #hand .card-chip {
@@ -91,6 +102,17 @@
     border-radius: 999px; padding: 16px 40px; font-size: 1.1rem; font-weight: 700; cursor: pointer;
   }
   .badge.muted { background: rgba(255,255,255,.06); color: var(--muted); border: 1px solid rgba(255,255,255,.18); }
+
+  #turnTimer {
+    position: fixed; top: 12px; right: 12px; z-index: 20;
+    background: var(--panel); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 999px; padding: 8px 16px;
+    font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(0,0,0,.4);
+  }
+  #turnTimer.urgent { border-color: var(--bad); }
+  #turnTimer.urgent #turnTimerVal { color: var(--bad); animation: timerblink 1s steps(2, start) infinite; }
+  @keyframes timerblink { 50% { opacity: .35; } }
 
   #attackBar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -209,6 +231,20 @@
 
     <div class="turnbar" id="turnbar"></div>
 
+    <div id="endPanel" class="hidden">
+      <h2 id="endTitle">🏁 Potje klaar!</h2>
+      <div class="endbtns">
+        <button id="replayBtn" class="primary">🔁 Opnieuw met dezelfde spelers</button>
+        <button id="homeBtn">🏠 Naar hoofdscherm</button>
+      </div>
+      <div id="evalBox">
+        <div class="section-title" style="margin-top:4px">Hoe vond je dit potje?</div>
+        <div id="starRow"></div>
+        <textarea id="evalComment" rows="2" maxlength="500" placeholder="Optioneel: wat vond je ervan?"></textarea>
+        <button id="evalSend" class="primary">Evaluatie versturen</button>
+      </div>
+    </div>
+
     <div class="section-title">Jouw status</div>
     <div id="myStatus"></div>
 
@@ -229,9 +265,11 @@
 </div>
 
 <div id="attackBar" class="hidden">
-  <span>⚔️ Tik op een tegenstander…</span>
+  <span>⚔️ Tik op een gemarkeerde tegenstander…</span>
   <button id="attackCancel">Annuleren</button>
 </div>
+
+<div id="turnTimer" class="hidden">⏱ <span id="turnTimerVal">0</span></div>
 
 <div id="hazardOverlay" class="hidden">
   <div class="big-emoji" id="hazardEmoji">🚨</div>
@@ -335,6 +373,45 @@
     showToast(e.message);
   });
 
+  // ---------- Sessie: terugkomen na onderbreking of paginaherlaad ----------
+  // De server geeft elk spelerslot een onzichtbaar token. Daarmee kan de
+  // telefoon bij het opnieuw verbinden (scherm uit, app-wissel, wifi-wissel)
+  // zijn oude plek in het spel terughalen in plaats van de melding
+  // 'je bent geen speler in deze kamer' te krijgen.
+  function saveSession(msg) {
+    try {
+      if (msg && msg.room && msg.myToken) {
+        localStorage.setItem('stapopSession', JSON.stringify({ code: msg.room, token: msg.myToken }));
+      }
+    } catch (err) { /* private mode: geen opslag, geen probleem */ }
+  }
+  function loadSession() {
+    try { return JSON.parse(localStorage.getItem('stapopSession') || 'null'); }
+    catch (err) { return null; }
+  }
+  function clearSession() {
+    try { localStorage.removeItem('stapopSession'); } catch (err) {}
+  }
+
+  socket.on('connect', () => {
+    const s = loadSession();
+    if (s && s.code && s.token) socket.emit('player:rejoin', { code: s.code, token: s.token });
+  });
+
+  socket.on('rejoin:failed', () => {
+    clearSession();
+    if (!currentState || !currentState.room || !currentState.started) return; // nog nergens in het spel: niets doen
+    // Het potje bestaat niet meer (bijv. iedereen weg): netjes terug naar het startscherm.
+    currentState = null;
+    me = null;
+    resetInteraction();
+    stopTurnTimer();
+    $('gameScreen').classList.add('hidden');
+    $('joinScreen').classList.add('hidden');
+    showScreen('home');
+    showToast('Het potje is niet meer actief — je kunt een nieuwe kamer starten.');
+  });
+
   // Alle spelacties lopen via doAction: eerst de interface resetten, dan
   // versturen; de server bevestigt met een ack (foutmelding komt als toast).
   function doAction(action, okText) {
@@ -349,10 +426,12 @@
   socket.on('state', (msg) => {
     me = msg.me;
     currentState = msg;
+    saveSession(msg);
     if (!msg.started) {
       $('gameScreen').classList.add('hidden');
       $('actionSheet').classList.add('hidden');
       $('attackBar').classList.add('hidden');
+      stopTurnTimer();
       renderPhoneLobby(msg);
       return;
     }
@@ -491,6 +570,108 @@
     if (pendingAlerts.length) showAlert(pendingAlerts.shift());
   });
 
+  // ---------- Beurtteller ----------
+  let turnTimerInt = null;
+  let turnDeadlineLocal = 0;
+
+  function stopTurnTimer() {
+    if (turnTimerInt) { clearInterval(turnTimerInt); turnTimerInt = null; }
+    $('turnTimer').classList.add('hidden');
+  }
+
+  function startTurnTimer(secondsLeft) {
+    stopTurnTimer();
+    const el = $('turnTimer');
+    const val = $('turnTimerVal');
+    turnDeadlineLocal = Date.now() + Math.max(0, secondsLeft) * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((turnDeadlineLocal - Date.now()) / 1000));
+      val.textContent = left;
+      // Rood (en knipperend) zodra er minder dan 3 seconden over zijn.
+      el.classList.toggle('urgent', left <= 3 && left > 0);
+      if (left <= 0) stopTurnTimer();
+    };
+    tick();
+    el.classList.remove('hidden');
+    turnTimerInt = setInterval(tick, 200);
+  }
+
+  // ---------- Eindscherm: opnieuw spelen, hoofdscherm, evaluatie ----------
+  let evalStars = 0;
+  function renderEndPanel(st) {
+    const panel = $('endPanel');
+    const done = st.phase === 'finished';
+    panel.classList.toggle('hidden', !done);
+    if (!done) {
+      // Nieuw potje gestart: evaluatieformulier weer leeg en actief maken.
+      evalStars = 0;
+      $('evalBox').classList.remove('sent');
+      $('evalComment').value = '';
+      drawStars();
+      return;
+    }
+    $('endTitle').textContent = '🏁 ' + st.winner + ' heeft gewonnen!';
+  }
+
+  function drawStars() {
+    const row = $('starRow');
+    row.innerHTML = '';
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '⭐';
+      b.title = i + (i === 1 ? ' ster' : ' sterren');
+      if (i <= evalStars) b.classList.add('chosen');
+      b.addEventListener('click', () => { evalStars = i; drawStars(); });
+      row.appendChild(b);
+    }
+  }
+  drawStars();
+
+  $('evalSend').addEventListener('click', () => {
+    if ($('evalBox').classList.contains('sent')) return; // al verstuurd
+    if (evalStars < 1) { showToast('Kies eerst een aantal sterren.'); return; }
+    const comment = $('evalComment').value.trim();
+    socket.emit('evaluation:submit', { stars: evalStars, comment }, (res) => {
+      if (res && res.ok) {
+        $('evalBox').classList.add('sent');
+        showToast('Bedankt voor je evaluatie! ⭐');
+      } else {
+        showToast((res && res.error) || 'Versturen mislukt, probeer het nog eens.');
+      }
+    });
+  });
+
+  $('replayBtn').addEventListener('click', () => {
+    socket.emit('game:replay');
+    showToast('Nieuw potje met dezelfde spelers wordt gestart…');
+  });
+
+  $('homeBtn').addEventListener('click', () => {
+    socket.emit('player:leave');
+    clearSession();
+    currentState = null;
+    me = null;
+    resetInteraction();
+    stopTurnTimer();
+    $('gameScreen').classList.add('hidden');
+    $('endPanel').classList.add('hidden');
+    showScreen('home');
+  });
+
+  function syncTurnTimer(msg, myP) {
+    const playing = myP.isTurn && msg.state.phase === 'playing';
+    const serverLeft = typeof msg.turnSecondsLeft === 'number' ? msg.turnSecondsLeft : null;
+    if (!playing || serverLeft === null) { stopTurnTimer(); return; }
+    const running = turnTimerInt !== null;
+    if (running) {
+      const localLeft = Math.ceil((turnDeadlineLocal - Date.now()) / 1000);
+      // Alleen herkalibreren als de server er duidelijk naast zit.
+      if (Math.abs(serverLeft - localLeft) <= 1) return;
+    }
+    startTurnTimer(serverLeft);
+  }
+
   function renderGame(msg) {
     checkHazardAlerts(msg);
     const st = msg.state;
@@ -510,6 +691,11 @@
       bar.textContent = turnName + ' is aan de beurt…';
     }
 
+    if (st.phase === 'finished') resetInteraction(); // geen open sheet/aanval meer
+    renderEndPanel(st);
+
+    syncTurnTimer(msg, myP);
+
     const status = $('myStatus');
     status.innerHTML = '';
     status.appendChild(badge(myP.total + ' / 100 km', 'wind'));
@@ -520,10 +706,14 @@
 
     const opps = $('opponents');
     opps.innerHTML = '';
+    // In aanvalsmodus zijn alleen tegenstanders aanklikbaar waar de kaart
+    // volgens de spelregels gelegd mag worden.
+    const attackables = (attackMode && selectedCard) ? eligibleTargets(st, selectedCard) : [];
     st.players.forEach((p, idx) => {
       if (idx === me) return;
+      const canTarget = attackables.includes(idx);
       const row = document.createElement('div');
-      row.className = 'opponent' + (attackMode ? ' target' : '');
+      row.className = 'opponent' + (canTarget ? ' target' : (attackMode ? ' dim' : ''));
       row.dataset.idx = idx;
       const top = document.createElement('span');
       top.className = 'rowline';
@@ -537,7 +727,7 @@
       top.append(nm, badges);
       row.appendChild(top);
       row.appendChild(etappeChips(p.distances));
-      if (attackMode) {
+      if (canTarget) {
         row.addEventListener('click', () => {
           const card = selectedCard; // eerst vastleggen
           if (!card) return;
@@ -573,10 +763,24 @@
     selfBtn.addEventListener('click', () => doAction({ kind: 'self', card }));
     row.appendChild(selfBtn);
 
-    const attackBtn = document.createElement('button');
-    attackBtn.textContent = 'Bij tegenstander…';
-    attackBtn.addEventListener('click', () => enterAttack(card));
-    row.appendChild(attackBtn);
+    // De tegenstander-knop bestaat alleen voor kaarten die volgens de regels
+    // bij een tegenstander gelegd mogen worden. Met precies één geldig doel
+    // speel je direct, zonder nog een keer te hoeven kiezen.
+    const targets = eligibleTargets(currentState && currentState.state, card);
+    if (targets.length === 1) {
+      const tgt = targets[0];
+      const tName = currentState.state.players[tgt].name;
+      const quickBtn = document.createElement('button');
+      quickBtn.className = 'primary';
+      quickBtn.textContent = 'Bij ' + tName + ' leggen';
+      quickBtn.addEventListener('click', () => doAction({ kind: 'attack', card, target: tgt }, CARD_NAMES[card] + ' → ' + tName));
+      row.appendChild(quickBtn);
+    } else if (targets.length > 1) {
+      const attackBtn = document.createElement('button');
+      attackBtn.textContent = 'Bij tegenstander…';
+      attackBtn.addEventListener('click', () => enterAttack(card));
+      row.appendChild(attackBtn);
+    }
 
     const discardBtn = document.createElement('button');
     discardBtn.textContent = 'Afleggen';
@@ -585,6 +789,23 @@
 
     sheet.classList.remove('hidden');
     renderGame(currentState);
+  }
+
+  // Tegenstanders waar deze kaart volgens de spelregels bij gelegd mag worden:
+  // hindernissen alleen bij wie Stap op! open heeft liggen, Tegenwind bij wie
+  // nog geen Tegenwind heeft.
+  function eligibleTargets(st, card) {
+    if (!st || !st.players) return [];
+    const hazards = ['lekkeband', 'overweg', 'jeugdherberg'];
+    return st.players
+      .map((p, i) => ({ p, i }))
+      .filter(({ p, i }) => {
+        if (i === me) return false;
+        if (card === 'tegenwind') return p.windTop !== 'tegenwind';
+        if (hazards.includes(card)) return !!p.stapopOpen;
+        return false;
+      })
+      .map((x) => x.i);
   }
 
   // In aanvalsmodus verdwijnt de grote sheet en verschijnt er een smalle balk

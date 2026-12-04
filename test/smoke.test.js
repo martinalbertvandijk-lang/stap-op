@@ -258,6 +258,9 @@ async function main() {
   await waitFor('timer-kamer aangemaakt', () => timerState && timerState.room && timerState.playersJoined.includes('Els'));
   timerHost.emit('game:start');
   await waitFor('timer-spel gestart', () => timerState && timerState.started && timerState.state);
+  await waitFor('teller in de state', () => typeof timerState.turnSecondsLeft === 'number' && timerState.turnSecondsLeft > 0 && timerState.turnSecondsLeft <= 3);
+  assert.ok(timerState.turnSecondsTotal === 3, 'TURN_SECONDS is doorgegeven aan de client');
+  console.log('beurtteller OK — turnSecondsLeft:', timerState.turnSecondsLeft, '/', timerState.turnSecondsTotal);
   const elsIdx = timerState.me;
   await waitFor('automatisch afgelegd na te lang wachten', () => {
     const st = timerState.state;
@@ -266,6 +269,66 @@ async function main() {
   console.log('beurttimer OK — log:', timerState.state.log.filter((l) => l.includes('wachtte te lang')).slice(-1));
   assert.ok(timerState.state.phase === 'playing', 'spel loopt gewoon door na de timer');
   timerHost.disconnect();
+
+  // --- Herverbinden: plek bewaard, afleggen werkt na terugkomst weer ---
+  const rj = io(URL, opts);
+  let rjState = null;
+  rj.on('state', (m) => { rjState = m; });
+  rj.emit('room:create', { maxPlayers: 2, bots: 1, visibility: 'private', role: 'player', name: 'Rik' });
+  await waitFor('rejoin-kamer aangemaakt', () => rjState && rjState.room && rjState.playersJoined.includes('Rik'));
+  const rjCode = rjState.room;
+  const rjToken = rjState.myToken;
+  const rjMe = rjState.me;
+  assert.ok(rjToken, 'speler krijgt een sessietoken');
+  rj.emit('game:start');
+  await waitFor('rejoin-spel gestart', () => rjState && rjState.started && rjState.state);
+  rj.disconnect();
+  await wait(200);
+
+  const rj2 = io(URL, opts);
+  let rj2State = null;
+  rj2.on('state', (m) => { rj2State = m; });
+  rj2.on('connect', () => {
+    rj2.emit('player:rejoin', { code: rjCode, token: rjToken });
+  });
+  await waitFor('opnieuw verbonden met oude plek', () => rj2State && rj2State.started && rj2State.state);
+  assert.strictEqual(rj2State.me, rjMe, 'Rik heeft weer zijn oude plek');
+  await waitFor('Rik is aan de beurt', () => rj2State.state.players[rj2State.me] && rj2State.state.players[rj2State.me].isTurn, 15000);
+  const rjHand = rj2State.state.players[rj2State.me].hand;
+  const rjCard = rjHand[rjHand.length - 1];
+  const rjRes = await new Promise((resolve) => rj2.emit('action', { kind: 'afleggen', card: rjCard }, resolve));
+  assert.ok(rjRes.ok, 'afleggen na herverbinding lukt: ' + (rjRes && rjRes.error));
+  console.log('herverbinden OK — plek bewaard en afleggen werkt weer');
+
+  // --- Evaluatie: sterren + opmerking naar gamestats ---
+  const evRes = await new Promise((resolve) => rj2.emit('evaluation:submit', { stars: 4, comment: 'Leuk potje!' }, resolve));
+  assert.ok(evRes.ok, 'evaluatie geaccepteerd: ' + (evRes.error || ''));
+  const badEval = await new Promise((resolve) => rj2.emit('evaluation:submit', { stars: 9 }, resolve));
+  assert.ok(!badEval.ok, 'ongeldige sterren worden geweigerd');
+  await waitFor('evaluatie zit in de gamestats-pushes', () => statsCalls.some((c) => c.url === '/evaluations' && c.body && c.body.game === 'stapop' && c.body.stars === 4 && c.body.comment === 'Leuk potje!'));
+  console.log('evaluatie OK — doorgestuurd naar gamestats');
+
+  // --- Opnieuw spelen met dezelfde spelers (game:replay) ---
+  await waitFor('Rik weer aan de beurt voor de replay', () => rj2State.state && rj2State.state.players[rj2State.me] && rj2State.state.players[rj2State.me].isTurn, 15000);
+  const rjCard2 = (() => { const h = rj2State.state.players[rj2State.me].hand; return h[h.length - 1]; })();
+  await new Promise((resolve) => rj2.emit('action', { kind: 'afleggen', card: rjCard2 }, resolve));
+  rj2.emit('game:replay');
+  await waitFor('herstart met dezelfde spelers', () => rj2State.started && rj2State.state && rj2State.state.phase === 'playing' && rj2State.state.log.some((l) => l.includes('Het spel begint!')));
+  assert.ok(rj2State.state.players.length === 2, 'zelfde spelers in het nieuwe potje');
+  console.log('opnieuw spelen OK — zelfde kamer, nieuw potje');
+
+  // --- Naar hoofdscherm: speler verlaat de kamer, robot neemt over ---
+  const tvObs = io(URL, opts);
+  let leaveState = null;
+  tvObs.on('state', (m) => { leaveState = m; });
+  tvObs.emit('tv:attach', { code: rjCode });
+  await waitFor('tv kijkt mee', () => leaveState && leaveState.room === rjCode);
+  rj2.emit('player:leave');
+  await waitFor('robot heeft het overgenomen van Rik', () => leaveState && leaveState.started && leaveState.humansJoined === 0, 10000);
+  await wait(200);
+  rj2.disconnect();
+  tvObs.disconnect();
+  console.log('hoofdscherm-vertrek OK — robot neemt de plek over');
 
   // --- Statistieken ---
   await waitFor('gamestats heeft /games-registratie', () => statsCalls.some((c) => c.url === '/games' && c.body && c.body.game === 'stapop'));
