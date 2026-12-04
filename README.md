@@ -57,6 +57,19 @@ jezelf, bij een tegenstander of afleggen.
   speler-pagina. Zodra de laatste plek bezet is start het spel automatisch en
   verdwijnt de kamer uit de lijst; nieuwe spelers kunnen niet meer aansluiten.
 
+### Kamer maken vanaf een telefoon
+
+De speler-pagina start met de lijst open publieke kamers en een knop
+**➕ Nieuwe kamer maken** — daar staan dezelfde instellingen (spelers, robots,
+privé/publiek) als op het centrale scherm. De maker speelt zelf mee en kan
+vanuit de telefoon-lobby robots toevoegen/verwijderen en het spel starten.
+
+Open daarna `/stapop/` op de laptop/TV en voer de kamercode in bij
+**“Koppel dit scherm aan een bestaande kamer”** — het spelbord verschijnt dan
+groot op het scherm. Kamers zonder spelers en zonder spelbord worden
+automatisch opgeruimd en verschijnen niet langer als “spookkamer” in de
+publieke lijst.
+
 ## Statistieken (gamestats)
 
 Het spel is gebouwd om in de **gamestats-container** te draaien (map `stapop`

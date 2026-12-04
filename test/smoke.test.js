@@ -216,6 +216,34 @@ async function main() {
   late.disconnect();
   browser.disconnect();
 
+  // --- Kamer gemaakt op een telefoon, centraal scherm koppelt zich eraan ---
+  const host = io(URL, opts);
+  let hostState = null;
+  host.on('state', (msg) => { hostState = msg; });
+  host.emit('room:create', { maxPlayers: 2, bots: 0, visibility: 'private', role: 'player', name: 'Diana' });
+  await waitFor('telefoon-kamer aangemaakt', () => hostState && hostState.room && hostState.role === 'player' && hostState.me === 0);
+  const phoneRoom = hostState.room;
+  console.log('telefoon-kamer:', phoneRoom);
+  assert.ok(hostState.playersJoined.includes('Diana'), 'maker staat als speler in de kamer');
+
+  const tv3 = io(URL, opts);
+  let tv3State = null;
+  tv3.on('state', (msg) => { tv3State = msg; });
+  tv3.on('connect', () => tv3.emit('tv:join', {}));
+  await waitFor('TV3 in setup', () => tv3State && tv3State.room === null);
+  tv3.emit('tv:attach', { code: phoneRoom });
+  await waitFor('TV3 gekoppeld aan telefoon-kamer', () => tv3State && tv3State.room === phoneRoom);
+
+  host.emit('bot:add');
+  await waitFor('robot via telefoon-lobby toegevoegd', () => hostState.playersJoined.length === 2);
+  host.emit('game:start');
+  await waitFor('spel gestart vanaf de telefoon', () => hostState.started && hostState.state !== null);
+  assert.strictEqual(hostState.state.players.length, 2);
+  console.log('telefoon-kamer-flow OK (maken, koppelen, starten vanaf telefoon)');
+
+  host.disconnect();
+  tv3.disconnect();
+
   // --- Statistieken ---
   await waitFor('gamestats heeft /games-registratie', () => statsCalls.some((c) => c.url === '/games' && c.body && c.body.game === 'stapop'));
   const starts = statsCalls.filter((c) => c.url === '/events/start' && c.body && c.body.game === 'stapop');

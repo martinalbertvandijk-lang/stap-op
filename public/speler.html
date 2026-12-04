@@ -39,7 +39,54 @@
   #hand .card-chip.selected { outline: 3px solid var(--accent); box-shadow: 0 0 18px rgba(255,183,3,.35); }
   #hand.disabled { opacity: .5; pointer-events: none; }
 
-  #joinScreen { padding-top: 12vh; text-align: center; }
+  #joinScreen { padding-top: 6vh; text-align: center; }
+  #homeScreen button.big, #setupScreen button.big {
+    background: var(--accent); color: #241a04; border: none;
+    border-radius: 999px; padding: 14px 26px; font-size: 1.05rem; font-weight: 700; cursor: pointer;
+    margin: 8px 4px 0;
+  }
+  #homeScreen button.alt {
+    background: var(--panel2); color: var(--text);
+  }
+  #setupScreen {
+    background: var(--panel); border-radius: var(--radius); padding: 20px 18px; margin-top: 14px; text-align: left;
+  }
+  #setupScreen .field { margin: 16px 0; }
+  #setupScreen label { display: block; color: var(--muted); font-size: .95rem; margin-bottom: 8px; }
+  #setupScreen .choices { display: flex; gap: 8px; flex-wrap: wrap; }
+  #setupScreen .choices button { padding: 10px 16px; }
+  #setupScreen .choices button.chosen { outline: 3px solid var(--accent); }
+  #setupScreen input, #codePane input {
+    width: 100%; max-width: 320px; display: block; margin: 10px auto;
+    padding: 14px; border-radius: 10px; border: 1px solid #39445e;
+    background: var(--panel2); color: var(--text); font-size: 1.1rem; text-align: center;
+  }
+  #setupScreen input#hostName { letter-spacing: .05em; }
+  #setupScreen button.big, #setupScreen button.wide { width: 100%; margin-top: 6px; }
+  .backlink { background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; margin-top: 16px; font-size: .95rem; }
+
+  #phoneLobby { padding-top: 8vh; }
+  #phoneLobby .playerchips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 14px 0; }
+  #phoneLobby .playerchips .chip { background: var(--panel2); border-radius: 999px; padding: 8px 14px; font-weight: 600; }
+  #phoneLobby .lobbybtns { display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 18px; }
+  #phoneLobby .lobbybtns button {
+    background: var(--accent); color: #241a04; border: none;
+    border-radius: 999px; padding: 14px 30px; font-size: 1.05rem; font-weight: 700; cursor: pointer;
+  }
+  #phoneLobby .lobbybtns button.secondary { background: var(--panel2); color: var(--text); }
+  #phoneLobby .lobbybtns button:disabled { opacity: .45; cursor: not-allowed; }
+
+  #attackBar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--panel); border-radius: 18px 18px 0 0; padding: 14px 16px;
+    box-shadow: 0 -10px 40px rgba(0,0,0,.5);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  #attackBar span { font-weight: 700; }
+  #attackBar button {
+    border: none; border-radius: 999px; padding: 10px 18px; font-weight: 700; cursor: pointer;
+    background: var(--panel2); color: var(--text);
+  }
   #joinScreen input {
     width: 100%; max-width: 320px; display: block; margin: 10px auto;
     padding: 14px; border-radius: 10px; border: 1px solid #39445e;
@@ -85,22 +132,56 @@
 <main>
   <section id="joinScreen">
     <h1>🚲 Stap op!</h1>
-    <div class="join-tabs">
-      <button id="tabPublic" class="chosen">🌐 Publieke kamer</button>
-      <button id="tabCode">🔐 Met code</button>
-    </div>
-    <div id="publicPane">
-      <label>Speel mee in een open kamer:</label>
+
+    <div id="homeScreen">
+      <label>Open publieke kamers — tik om mee te doen:</label>
       <div id="publicList"><div class="empty">Zoeken naar kamers…</div></div>
-      <label>Of toch met een code meedoen?</label>
-      <button id="switchToCode" style="background:var(--panel2);color:var(--text);border:none;border-radius:999px;padding:10px 22px;font-weight:700;cursor:pointer">Code invoeren</button>
+      <button id="makeRoomBtn" class="big">➕ Nieuwe kamer maken</button>
+      <button id="codeJoinBtn" class="big alt">🔐 Met code meedoen</button>
     </div>
+
+    <div id="setupScreen" class="hidden">
+      <h2 style="margin-top:0">Nieuwe kamer</h2>
+      <p class="empty" style="color:var(--muted);font-size:.9rem">Bij een publieke kamer start het spel automatisch zodra alle plekken bezet zijn.</p>
+      <div class="field">
+        <label>Aantal spelers (incl. robots)</label>
+        <div class="choices" id="choosePlayers">
+          <button data-value="2">2</button>
+          <button data-value="3" class="chosen">3</button>
+          <button data-value="4">4</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Aantal robots</label>
+        <div class="choices" id="chooseBots">
+          <button data-value="0" class="chosen">0</button>
+          <button data-value="1">1</button>
+          <button data-value="2">2</button>
+          <button data-value="3">3</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Zichtbaarheid</label>
+        <div class="choices" id="chooseVisibility">
+          <button data-value="private" class="chosen">🔒 Privé — code delen</button>
+          <button data-value="public">🌍 Publiek</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Jouw naam</label>
+        <input id="hostName" maxlength="16" autocomplete="off" placeholder="bijv. Kees">
+      </div>
+      <button id="hostCreateBtn" class="big wide">Kamer maken</button>
+      <button class="backlink" id="setupBack">← terug</button>
+    </div>
+
     <div id="codePane" class="hidden">
-      <label>Kamercode van het centrale scherm</label>
+      <label>Kamercode van het spelbord</label>
       <input id="codeInput" maxlength="4" autocomplete="off" placeholder="— — — —">
       <label>Jouw naam</label>
       <input id="nameInput" maxlength="16" autocomplete="off" placeholder="bijv. Kees">
-      <button id="joinBtn">Meedoen</button>
+      <button id="joinBtn" class="big">Meedoen</button>
+      <button class="backlink" id="codeBack">← terug</button>
     </div>
   </section>
 
@@ -131,6 +212,11 @@
   </div>
 </div>
 
+<div id="attackBar" class="hidden">
+  <span>⚔️ Tik op een tegenstander…</span>
+  <button id="attackCancel">Annuleren</button>
+</div>
+
 <script src="/stapop/socket.io/socket.io.js"></script>
 <script src="ui.js"></script>
 <script>
@@ -138,23 +224,38 @@
   const $ = (id) => document.getElementById(id);
   const prefill = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (prefill) {
-    showPane('code');
+    showScreen('code');
     $('codeInput').value = prefill;
   } else {
-    showPane('public');
+    showScreen('home');
   }
 
-  function showPane(which) {
-    const isPublic = which === 'public';
-    $('tabPublic').classList.toggle('chosen', isPublic);
-    $('tabCode').classList.toggle('chosen', !isPublic);
-    $('publicPane').classList.toggle('hidden', !isPublic);
-    $('codePane').classList.toggle('hidden', isPublic);
-    if (isPublic) socket.emit('rooms:list');
+  function showScreen(which) {
+    $('homeScreen').classList.toggle('hidden', which !== 'home');
+    $('setupScreen').classList.toggle('hidden', which !== 'setup');
+    $('codePane').classList.toggle('hidden', which !== 'code');
+    if (which === 'home') socket.emit('rooms:list');
   }
-  $('tabPublic').addEventListener('click', () => showPane('public'));
-  $('tabCode').addEventListener('click', () => showPane('code'));
-  $('switchToCode').addEventListener('click', () => showPane('code'));
+  $('makeRoomBtn').addEventListener('click', () => { $('hostName').focus(); showScreen('setup'); });
+  $('setupBack').addEventListener('click', () => showScreen('home'));
+  $('codeJoinBtn').addEventListener('click', () => showScreen('code'));
+  $('codeBack').addEventListener('click', () => showScreen('home'));
+
+  // Instellingen voor een nieuwe kamer (zelfde opties als het centrale scherm).
+  const setupChoices = { maxPlayers: 3, bots: 0, visibility: 'private' };
+  for (const [groupId, key] of [['choosePlayers', 'maxPlayers'], ['chooseBots', 'bots'], ['chooseVisibility', 'visibility']]) {
+    $(groupId).addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-value]');
+      if (!btn) return;
+      setupChoices[key] = Number(btn.dataset.value) || btn.dataset.value;
+      for (const b of $(groupId).querySelectorAll('button')) b.classList.toggle('chosen', b === btn);
+    });
+  }
+  $('hostCreateBtn').addEventListener('click', () => {
+    const name = $('hostName').value.trim();
+    if (!name) { showToast('Vul eerst jouw naam in.'); return; }
+    socket.emit('room:create', { ...setupChoices, role: 'player', name });
+  });
 
   let publicRooms = [];
   socket.on('publicRooms', (rooms) => {
@@ -164,7 +265,7 @@
     if (!publicRooms.length) {
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = 'Geen open publieke kamers. Maak er zelf een op het centrale scherm.';
+      empty.textContent = 'Geen open publieke kamers — maak er zelf één.';
       list.appendChild(empty);
       return;
     }
@@ -173,7 +274,7 @@
       row.className = 'roomrow';
       row.innerHTML = `<b>${room.code}</b><span class="meta">${room.playersJoined.length}/${room.maxPlayers} spelers · ${room.freeSlots} vrij</span>`;
       row.addEventListener('click', () => {
-        showPane('code');
+        showScreen('code');
         $('codeInput').value = room.code;
         $('nameInput').focus();
       });
@@ -205,17 +306,79 @@
     if (!msg.started) {
       $('gameScreen').classList.add('hidden');
       $('actionSheet').classList.add('hidden');
-      $('joinScreen').innerHTML =
-        '<h1>🚲 Stap op!</h1>' +
-        '<p style="color:var(--muted);margin-top:24px;font-size:1.1rem">In kamer <b style="color:var(--accent)">' + (msg.room || '') + '</b>.</p>' +
-        '<p style="color:var(--muted);margin-top:10px">Wachten: ' + (msg.playersJoined.join(', ') || '…') + '</p>' +
-        '<p style="color:var(--muted);margin-top:10px">Het spel start vanaf het centrale scherm.</p>';
+      $('attackBar').classList.add('hidden');
+      renderPhoneLobby(msg);
       return;
     }
     $('joinScreen').classList.add('hidden');
     $('gameScreen').classList.remove('hidden');
     renderGame(msg);
   });
+
+  function renderPhoneLobby(msg) {
+    $('joinScreen').classList.remove('hidden');
+    $('joinScreen').innerHTML = '<h1>🚲 Stap op!</h1>';
+    const lobby = document.createElement('div');
+    lobby.id = 'phoneLobby';
+
+    const codeEl = document.createElement('div');
+    codeEl.className = 'code';
+    codeEl.style.fontSize = '3rem';
+    codeEl.textContent = msg.room || '';
+    lobby.appendChild(codeEl);
+
+    const isPublic = msg.settings && msg.settings.visibility === 'public';
+    const kind = document.createElement('p');
+    kind.style.color = 'var(--muted)';
+    kind.textContent = isPublic
+      ? '🌍 Publieke kamer — spelers kunnen meedoen via de lijst.'
+      : '🔒 Privékamer — deel de code of open het spelbord.';
+    lobby.appendChild(kind);
+
+    const chips = document.createElement('div');
+    chips.className = 'playerchips';
+    (msg.playersJoined || []).forEach((name) => {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = name;
+      if (name.startsWith('Robot')) {
+        const del = document.createElement('button');
+        del.textContent = '✕';
+        del.style.cssText = 'margin-left:8px;border:none;background:none;color:var(--bad);cursor:pointer;font-weight:700';
+        del.addEventListener('click', () => socket.emit('bot:remove', { name }));
+        chip.appendChild(del);
+      }
+      chips.appendChild(chip);
+    });
+    lobby.appendChild(chips);
+
+    const btns = document.createElement('div');
+    btns.className = 'lobbybtns';
+    const startBtn = document.createElement('button');
+    startBtn.textContent = '▶️ Start het spel';
+    startBtn.disabled = (msg.playersJoined || []).length < 2 || (msg.humansJoined || 0) < 1;
+    startBtn.addEventListener('click', () => socket.emit('game:start'));
+    btns.appendChild(startBtn);
+    const botBtn = document.createElement('button');
+    botBtn.className = 'secondary';
+    botBtn.textContent = '🤖 Robot toevoegen';
+    botBtn.disabled = (msg.playersJoined || []).length >= (msg.settings ? msg.settings.maxPlayers : 4);
+    botBtn.addEventListener('click', () => socket.emit('bot:add'));
+    btns.appendChild(botBtn);
+    const tvHint = document.createElement('button');
+    tvHint.className = 'secondary';
+    tvHint.textContent = '🖥️ Spelbord openen';
+    tvHint.addEventListener('click', () => location.assign('/stapop/'));
+    btns.appendChild(tvHint);
+    const hint = document.createElement('p');
+    hint.style.color = 'var(--muted)';
+    hint.style.fontSize = '.9rem';
+    hint.textContent = 'Open /stapop/ op de laptop of TV en koppel met deze code: ' + (msg.room || '');
+    btns.appendChild(hint);
+    lobby.appendChild(btns);
+
+    $('joinScreen').appendChild(lobby);
+  }
 
   function renderGame(msg) {
     const st = msg.state;
@@ -270,6 +433,7 @@
           closeSheet();
           if (!card) return;
           socket.emit('action', { kind: 'attack', card, target: idx });
+          showToast(CARD_NAMES[card] + ' → ' + p.name);
         });
       }
       opps.appendChild(row);
@@ -324,47 +488,26 @@
     renderGame(currentState);
   }
 
-  // In aanvalsmodus blijven 'Bij mij spelen' en 'Afleggen' bereikbaar en
-  // verschijnt een Terug-knop, zodat je nooit vast komt te zitten.
+  // In aanvalsmodus verdwijnt de grote sheet en verschijnt er een smalle balk
+  // onderin, zodat de tegenstanders zichtbaar (en tikbaar) blijven.
   function enterAttack(card) {
-    const row = $('sheetActions');
     attackMode = true;
-    $('sheetTitle').textContent = CARD_NAMES[card] + ' — tik hieronder op een tegenstander';
-    row.innerHTML = '';
-
-    const selfBtn = document.createElement('button');
-    selfBtn.className = 'primary';
-    selfBtn.textContent = 'Bij mij spelen';
-    selfBtn.addEventListener('click', () => {
-      closeSheet();
-      socket.emit('action', { kind: 'self', card });
-      selectedCard = null;
-    });
-    row.appendChild(selfBtn);
-
-    const backBtn = document.createElement('button');
-    backBtn.textContent = '↩ Terug';
-    backBtn.addEventListener('click', () => openSheet(card));
-    row.appendChild(backBtn);
-
-    const discardBtn = document.createElement('button');
-    discardBtn.textContent = 'Afleggen';
-    discardBtn.addEventListener('click', () => {
-      closeSheet();
-      socket.emit('action', { kind: 'afleggen', card });
-      selectedCard = null;
-    });
-    row.appendChild(discardBtn);
-
+    $('actionSheet').classList.add('hidden');
+    $('attackBar').classList.remove('hidden');
     renderGame(currentState);
+    const target = document.querySelector('.opponent.target');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function closeSheet() {
     $('actionSheet').classList.add('hidden');
+    $('attackBar').classList.add('hidden');
     attackMode = false;
     selectedCard = null;
     renderGame(currentState);
   }
+
+  $('attackCancel').addEventListener('click', closeSheet);
 
   function badge(text, cls) {
     const b = document.createElement('span');

@@ -116,6 +116,12 @@
       </div>
     </div>
     <button id="createBtn" class="create">Kamer maken</button>
+    <p class="hint" style="margin-top:18px">Of koppel dit scherm aan een kamer die op een telefoon is gemaakt:</p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:8px">
+      <input id="attachCode" maxlength="4" autocomplete="off" placeholder="CODE"
+        style="width:150px;padding:12px;border-radius:10px;border:1px solid #39445e;background:var(--panel2);color:var(--text);font-size:1.3rem;font-weight:800;letter-spacing:.3em;text-align:center;text-transform:uppercase">
+      <button id="attachBtn" class="secondary">Koppelen</button>
+    </div>
   </section>
 
   <section id="lobby" class="lobby hidden">
@@ -180,6 +186,13 @@
   $('createBtn').addEventListener('click', () => {
     socket.emit('room:create', setupChoices);
   });
+
+  $('attachBtn').addEventListener('click', () => {
+    const code = $('attachCode').value.trim().toUpperCase();
+    if (!code) { showToast('Vul de kamercode in.'); return; }
+    socket.emit('tv:attach', { code });
+  });
+  $('attachCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('attachBtn').click(); });
 
   $('startBtn').addEventListener('click', () => socket.emit('game:start'));
   $('botBtn').addEventListener('click', () => socket.emit('bot:add'));

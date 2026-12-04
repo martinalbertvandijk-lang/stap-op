@@ -177,6 +177,12 @@ function handleLeave(socket) {
       }
     }
   }
+  // Kamer zonder spelers en zonder centraal scherm mag niet blijven rondslingeren
+  // (anders blijft hij voor altijd in de publieke kamerslijst staan).
+  if (!room.players.some((p) => p.socketId) && !room.tvSocketId) {
+    clearBotTimer(room);
+    rooms.delete(room.code);
+  }
   emitState(room);
   broadcastPublicRooms();
 }
@@ -262,7 +268,9 @@ io.on('connection', (socket) => {
     socket.emit('state', { role: 'tv', room: null, started: false, playersJoined: [], humansJoined: 0, settings: null, state: null });
   });
 
-  socket.on('room:create', (settings = {}) => {
+  // Een kamer kan vanaf het centrale scherm (role 'tv', standaard) of vanaf
+  // een telefoon (role 'player' + naam; de maker speelt zelf mee) gemaakt worden.
+  socket.on('room:create', ({ name, role, ...settings } = {}) => {
     const entry = socketRooms.get(socket.id);
     if (entry) {
       const old = rooms.get(entry.code);
@@ -274,10 +282,42 @@ io.on('connection', (socket) => {
         }
       }
     }
+    if (role === 'player') {
+      const cleanName = String(name || '').trim().slice(0, 16);
+      if (!cleanName) {
+        emitError(socket, 'Vul een naam in.');
+        return;
+      }
+      const room = createRoom(settings);
+      room.players.push({ socketId: socket.id, name: cleanName, playerId: room.players.length });
+      socketRooms.set(socket.id, { code: room.code, role: 'player' });
+      socket.join(room.code);
+      emitState(room);
+      return;
+    }
     const room = createRoom(settings);
     room.tvSocketId = socket.id;
     socketRooms.set(socket.id, { code: room.code, role: 'tv' });
     socket.join(room.code);
+    emitState(room);
+  });
+
+  // Centraal scherm koppelen aan een kamer die (bijv. op een telefoon) is gemaakt.
+  socket.on('tv:attach', ({ code } = {}) => {
+    const roomCode = String(code || '').toUpperCase().trim();
+    const room = rooms.get(roomCode);
+    if (!room) {
+      emitError(socket, 'Onbekende kamercode.');
+      return;
+    }
+    const oldEntry = socketRooms.get(socket.id);
+    if (oldEntry && oldEntry.role === 'tv') {
+      const old = rooms.get(oldEntry.code);
+      if (old && old.tvSocketId === socket.id) old.tvSocketId = null;
+    }
+    room.tvSocketId = socket.id;
+    socketRooms.set(socket.id, { code: roomCode, role: 'tv' });
+    socket.join(roomCode);
     emitState(room);
   });
 
@@ -327,7 +367,7 @@ io.on('connection', (socket) => {
 
   socket.on('bot:add', () => {
     const entry = socketRooms.get(socket.id);
-    if (!entry || entry.role !== 'tv') return;
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) return;
     const room = rooms.get(entry.code);
     if (!room || room.started) return;
     if (addBot(room, socket)) {
@@ -338,7 +378,7 @@ io.on('connection', (socket) => {
 
   socket.on('bot:remove', ({ name } = {}) => {
     const entry = socketRooms.get(socket.id);
-    if (!entry || entry.role !== 'tv') return;
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) return;
     const room = rooms.get(entry.code);
     if (!room || room.started) return;
     const before = room.players.length;
@@ -352,7 +392,7 @@ io.on('connection', (socket) => {
 
   socket.on('game:start', () => {
     const entry = socketRooms.get(socket.id);
-    if (!entry || entry.role !== 'tv') return;
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) return;
     const room = rooms.get(entry.code);
     if (!room || room.started) return;
     if (room.players.length < MIN_PLAYERS) {
@@ -368,7 +408,7 @@ io.on('connection', (socket) => {
 
   socket.on('game:restart', () => {
     const entry = socketRooms.get(socket.id);
-    if (!entry || entry.role !== 'tv') return;
+    if (!entry || (entry.role !== 'tv' && entry.role !== 'player')) return;
     const room = rooms.get(entry.code);
     if (!room) return;
     room.started = false;
