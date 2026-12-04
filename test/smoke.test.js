@@ -258,6 +258,9 @@ async function main() {
   await waitFor('timer-kamer aangemaakt', () => timerState && timerState.room && timerState.playersJoined.includes('Els'));
   timerHost.emit('game:start');
   await waitFor('timer-spel gestart', () => timerState && timerState.started && timerState.state);
+  await waitFor('teller in de state', () => typeof timerState.turnSecondsLeft === 'number' && timerState.turnSecondsLeft > 0 && timerState.turnSecondsLeft <= 3);
+  assert.ok(timerState.turnSecondsTotal === 3, 'TURN_SECONDS is doorgegeven aan de client');
+  console.log('beurtteller OK — turnSecondsLeft:', timerState.turnSecondsLeft, '/', timerState.turnSecondsTotal);
   const elsIdx = timerState.me;
   await waitFor('automatisch afgelegd na te lang wachten', () => {
     const st = timerState.state;

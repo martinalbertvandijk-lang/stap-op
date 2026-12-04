@@ -92,6 +92,17 @@
   }
   .badge.muted { background: rgba(255,255,255,.06); color: var(--muted); border: 1px solid rgba(255,255,255,.18); }
 
+  #turnTimer {
+    position: fixed; top: 12px; right: 12px; z-index: 20;
+    background: var(--panel); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 999px; padding: 8px 16px;
+    font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(0,0,0,.4);
+  }
+  #turnTimer.urgent { border-color: var(--bad); }
+  #turnTimer.urgent #turnTimerVal { color: var(--bad); animation: timerblink 1s steps(2, start) infinite; }
+  @keyframes timerblink { 50% { opacity: .35; } }
+
   #attackBar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     background: var(--panel); border-radius: 18px 18px 0 0; padding: 14px 16px;
@@ -233,6 +244,8 @@
   <button id="attackCancel">Annuleren</button>
 </div>
 
+<div id="turnTimer" class="hidden">⏱ <span id="turnTimerVal">0</span></div>
+
 <div id="hazardOverlay" class="hidden">
   <div class="big-emoji" id="hazardEmoji">🚨</div>
   <h2 id="hazardTitle"></h2>
@@ -353,6 +366,7 @@
       $('gameScreen').classList.add('hidden');
       $('actionSheet').classList.add('hidden');
       $('attackBar').classList.add('hidden');
+      stopTurnTimer();
       renderPhoneLobby(msg);
       return;
     }
@@ -491,6 +505,45 @@
     if (pendingAlerts.length) showAlert(pendingAlerts.shift());
   });
 
+  // ---------- Beurtteller ----------
+  let turnTimerInt = null;
+  let turnDeadlineLocal = 0;
+
+  function stopTurnTimer() {
+    if (turnTimerInt) { clearInterval(turnTimerInt); turnTimerInt = null; }
+    $('turnTimer').classList.add('hidden');
+  }
+
+  function startTurnTimer(secondsLeft) {
+    stopTurnTimer();
+    const el = $('turnTimer');
+    const val = $('turnTimerVal');
+    turnDeadlineLocal = Date.now() + Math.max(0, secondsLeft) * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((turnDeadlineLocal - Date.now()) / 1000));
+      val.textContent = left;
+      // Rood (en knipperend) zodra er minder dan 3 seconden over zijn.
+      el.classList.toggle('urgent', left <= 3 && left > 0);
+      if (left <= 0) stopTurnTimer();
+    };
+    tick();
+    el.classList.remove('hidden');
+    turnTimerInt = setInterval(tick, 200);
+  }
+
+  function syncTurnTimer(msg, myP) {
+    const playing = myP.isTurn && msg.state.phase === 'playing';
+    const serverLeft = typeof msg.turnSecondsLeft === 'number' ? msg.turnSecondsLeft : null;
+    if (!playing || serverLeft === null) { stopTurnTimer(); return; }
+    const running = turnTimerInt !== null;
+    if (running) {
+      const localLeft = Math.ceil((turnDeadlineLocal - Date.now()) / 1000);
+      // Alleen herkalibreren als de server er duidelijk naast zit.
+      if (Math.abs(serverLeft - localLeft) <= 1) return;
+    }
+    startTurnTimer(serverLeft);
+  }
+
   function renderGame(msg) {
     checkHazardAlerts(msg);
     const st = msg.state;
@@ -509,6 +562,8 @@
       bar.classList.remove('me');
       bar.textContent = turnName + ' is aan de beurt…';
     }
+
+    syncTurnTimer(msg, myP);
 
     const status = $('myStatus');
     status.innerHTML = '';

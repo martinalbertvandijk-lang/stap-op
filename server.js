@@ -51,6 +51,7 @@ function createRoom(settings) {
     tvSocketId: null,
     botTimer: null,
     turnTimer: null,
+    turnDeadline: null,
     statsPushed: false,
     settings: { maxPlayers, bots, visibility: settings.visibility },
   };
@@ -97,12 +98,17 @@ function broadcastPublicRooms() {
 
 function emitState(room) {
   const humansJoined = room.players.filter((p) => !p.isBot).length;
+  const turnLeft = (room.started && room.game && room.game.phase === 'playing' && room.turnDeadline)
+    ? Math.max(0, Math.ceil((room.turnDeadline - Date.now()) / 1000))
+    : null;
   const meta = {
     room: room.code,
     started: room.started,
     playersJoined: room.players.map((x) => x.name),
     humansJoined,
     settings: room.settings,
+    turnSecondsTotal: TURN_SECONDS,
+    turnSecondsLeft: turnLeft,
     state: room.started ? gameLib.publicState(room.game, null) : null,
   };
   for (const p of room.players) {
@@ -135,6 +141,7 @@ function clearTurnTimer(room) {
     clearTimeout(room.turnTimer);
     room.turnTimer = null;
   }
+  room.turnDeadline = null;
 }
 
 // Mensen krijgen maximaal TURN_SECONDS bedenktijd; daarna wordt de laatst
@@ -144,6 +151,7 @@ function scheduleTurnTimer(room) {
   if (!room.started || !room.game || room.game.phase !== 'playing') return;
   const current = room.players[room.game.turn];
   if (!current || !current.socketId) return; // robots hebben hun eigen timer
+  room.turnDeadline = Date.now() + TURN_SECONDS * 1000;
   room.turnTimer = setTimeout(() => {
     if (!room.started || !room.game || room.game.phase !== 'playing') return;
     const idx = room.game.turn;
@@ -155,10 +163,10 @@ function scheduleTurnTimer(room) {
     gameLib.addLog(room.game, `\u23f1 ${player.name} wachtte te lang (${TURN_SECONDS} s) \u2014 de laatst getrokken kaart wordt afgelegd.`);
     const result = gameLib.playCard(room.game, idx, { kind: 'afleggen', card });
     if (!result.ok) return;
-    emitState(room);
-    maybePushStats(room);
     scheduleBotTurn(room);
     scheduleTurnTimer(room);
+    emitState(room);
+    maybePushStats(room);
   }, TURN_SECONDS * 1000);
 }
 
@@ -177,10 +185,10 @@ function scheduleBotTurn(room) {
     if (!result.ok) {
       addSystemLog(room, `Robot ${player.name} kon geen geldige zet doen.`);
     }
-    emitState(room);
-    maybePushStats(room);
     scheduleBotTurn(room);
     scheduleTurnTimer(room);
+    emitState(room);
+    maybePushStats(room);
   }, 1200 + Math.floor(Math.random() * 800));
 }
 
@@ -295,11 +303,11 @@ function startGame(room) {
   room.statsPushed = false;
   room.game = gameLib.createGame(room.players.map((p) => p.name));
   gameLib.addLog(room.game, `Het spel begint! ${room.game.players[0].name} mag beginnen.`);
+  scheduleBotTurn(room);
+  scheduleTurnTimer(room);
   emitState(room);
   broadcastPublicRooms();
   pushStatsStart(room);
-  scheduleBotTurn(room);
-  scheduleTurnTimer(room);
 }
 
 io.on('connection', (socket) => {
@@ -476,10 +484,10 @@ io.on('connection', (socket) => {
       emitError(socket, result.error);
       return reply({ ok: false, error: result.error });
     }
-    emitState(room);
-    maybePushStats(room);
     scheduleBotTurn(room);
     scheduleTurnTimer(room);
+    emitState(room);
+    maybePushStats(room);
     reply({ ok: true });
   });
 
