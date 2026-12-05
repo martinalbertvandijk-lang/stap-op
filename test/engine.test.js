@@ -157,6 +157,8 @@ function hindernisRequiresOpenStapop() {
 }
 
 function discardAndRecycle() {
+  // Met 3+ spelers gaan dubbel gereden afstandskaarten bij elke herschikking
+  // mee terug in de pot; de km-status/etappetellers blijven onaangetast.
   const game = freshGame();
   game.drawPile = [];
   game.discardPile = ['km5', 'km6'];
@@ -170,9 +172,25 @@ function discardAndRecycle() {
 
   assert.strictEqual(game.discardPile.length, 0, 'aflegstapel is meegenomen in de nieuwe trekstapel');
   assert.ok(game.drawPile.length > 0);
-  assert.strictEqual(game.players[0].distances.km5, 1, 'te weinig circulatie: afstandsstapels gaan terug behalve de bovenste');
+  assert.strictEqual(game.players[0].distances.km5, 3, 'km-status blijft behouden bij 3+ spelers');
+  assert.strictEqual(game.players[0].distances.km6, 2, 'etappetellers blijven staan');
+  const km5InPile = game.drawPile.filter((c) => c === 'km5').length;
+  const km6InPile = game.drawPile.filter((c) => c === 'km6').length;
+  assert.strictEqual(km5InPile, 3, '5 km in de pot: 1 afgelegd + 2 dubbel gereden');
+  assert.strictEqual(km6InPile, 2, '6 km in de pot: 1 afgelegd + 1 dubbel gereden');
   assert.deepStrictEqual(game.players[1].statusStack, ['lekkeband'], 'bovenste statuskaart blijft liggen');
   assert.deepStrictEqual(game.players[1].windStack, ['tegenwind'], 'windstapel bovenop blijft liggen');
+  assert.ok(game.log.some((l) => l.includes('Dubbel gereden afstandskaarten')), 'log meldt de afstandsrecycling');
+
+  // Met 2 spelers blijft het oude vangnet: afstandsstapels inkorten tot 1 per soort.
+  const twee = gameLib.createGame(['Anouk', 'Bram'], rng);
+  twee.drawPile = [];
+  twee.discardPile = ['km5'];
+  twee.players[0].distances = { km5: 3, km6: 0, km8: 0, km10: 0 };
+  twee.players[0].hand.push('stapop');
+  const res2 = gameLib.playCard(twee, 0, { kind: 'afleggen', card: 'stapop' });
+  assert.strictEqual(res2.ok, true);
+  assert.strictEqual(twee.players[0].distances.km5, 1, 'bij 2 spelers kort het vangnet de afstandsstapels nog in');
 }
 
 function winConditionExact() {

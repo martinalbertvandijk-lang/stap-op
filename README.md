@@ -29,8 +29,13 @@ Wie als eerste zijn 16 etappes precies voltooid heeft, wint.
 Het deck telt 99 kaarten (24×5, 12×6, 8×8, 8×10 km, 3×Lekke band, 3×Gesloten
 overweg, 2×Jeugdherberg, 4×Tegenwind, 8×Rijwielhersteller, 8×Bomen gaan open,
 5×Wind mee, 14×Stap op). Is de trekstapel op, dan gaan alle statuskaarten
-behalve de bovenste terug de stapel in; zijn er te weinig kaarten in omloop,
-dan gaan ook de afstandsstapels (behalve de bovenste kaart) mee.
+behalve de bovenste terug de stapel in. Bij **3 of meer spelers** gaan bij
+eleke herschikking ook de dubbel gereden afstandskaarten mee terug in de pot:
+per etappe houdt elke speler één kaart liggen (3× 6 km gereden → 2 kaarten in
+de pot, 1 blijft liggen), terwijl de gereden kilometers en etappetellers
+volledig blijven meetellen. Bij **2 spelers** blijven de afstandsstapels staan;
+alleen als er echt te weinig kaarten in omloop zijn, gaan de afstandsstapels
+(behalve de bovenste kaart) mee de stapel in.
 
 ## Spelen
 

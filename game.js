@@ -196,8 +196,29 @@ function recycleDeck(game) {
     while (p.statusStack.length > 1) recycled.push(p.statusStack.shift());
     while (p.windStack.length > 1) recycled.push(p.windStack.shift());
   }
+  // Vanaf 3 spelers gaan bij elke herschikking de dubbel gereden afstandskaarten
+  // mee terug in de pot: per etappe houdt elke speler één kaart "liggen" (bijv.
+  // 3× 6 km gereden → 2 kaarten in de pot, 1 blijft liggen). De gereden
+  // kilometers en etappetellers blijven volledig meetellen — de motor weigert
+  // sowieso kaarten boven het etappemaximum, dus de score kan niet verlopen.
+  if (game.players.length >= 3) {
+    let terug = 0;
+    for (const p of game.players) {
+      for (const card of DISTANCES.map((km) => DISTANCE_CARD[km])) {
+        for (let i = 0; i < (p.distances[card] || 0) - 1; i++) {
+          recycled.push(card);
+          terug++;
+        }
+      }
+    }
+    if (terug > 0) {
+      addLog(game, 'Dubbel gereden afstandskaarten gaan terug in de trekstapel \u2014 de kilometers blijven gewoon tellen.');
+    }
+  }
+  // Bij 2 spelers blijft het oude vangnet: alleen als er écht te weinig
+  // kaarten in omloop zijn, worden de afstandsstapels ingekort tot 1 per soort.
   const minCirculation = game.players.length * (HAND_SIZE + 1);
-  if (recycled.length < minCirculation) {
+  if (game.players.length < 3 && recycled.length < minCirculation) {
     for (const p of game.players) {
       for (const card of DISTANCES.map((km) => DISTANCE_CARD[km])) {
         const count = p.distances[card];
