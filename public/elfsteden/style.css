@@ -1,0 +1,140 @@
+@import url("/stapop/style.css");
+
+/* ---------- Elfstedenspel: stempelkaart, route en stempel-animatie ---------- */
+
+body.shake { animation: shake .45s linear; }
+@keyframes shake {
+  20% { transform: translate(-6px, 2px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-4px, 3px); }
+  80% { transform: translate(3px, -2px); }
+}
+
+.stempelkaart {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  background: linear-gradient(160deg, #e9dcc3, #d9c9a8);
+  border: 2px solid #8a744d;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: inset 0 0 24px rgba(0,0,0,.15);
+}
+.stamp-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 84px;
+  border: 1.5px dashed #8a744d;
+  border-radius: 10px;
+  background: rgba(255,255,255,.45);
+  text-align: center;
+  overflow: hidden;
+}
+.stamp-cell .watermark {
+  position: absolute;
+  font-size: 2.6rem;
+  opacity: .16;
+  pointer-events: none;
+}
+.stamp-cell .stamp-name { font-size: .72rem; font-weight: 700; color: #4a3c22; }
+.stamp-cell .stamp-km { font-size: .66rem; font-weight: 600; color: #7a6845; }
+.stamp-cell .ink {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: rgba(21,86,156,.85);
+  text-shadow: 0 0 2px rgba(21,86,156,.4);
+  transform: rotate(-14deg);
+  pointer-events: none;
+}
+.stamp-cell.stamped { border-style: solid; }
+.stamp-cell.gold { animation: goldpulse 1.4s ease-in-out infinite; }
+@keyframes goldpulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(255,190,60,0); border-color: #8a744d; }
+  50% { box-shadow: 0 0 16px rgba(255,190,60,.9); border-color: #ffb703; }
+}
+
+.mini-stamps { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.mini-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .62rem;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.25);
+  filter: grayscale(1);
+  opacity: .55;
+}
+.mini-dot.stamped {
+  background: rgba(21,86,156,.35);
+  border-color: #4aa3e0;
+  filter: none;
+  opacity: 1;
+}
+.mini-dot.gold { animation: goldpulse 1.4s ease-in-out infinite; border-color: #ffb703; filter: grayscale(0); opacity: 1; }
+
+.card-stad { background: linear-gradient(160deg, #14568f, #2f8fd0); color: #fff; }
+.card-stad .city-emoji { font-size: 1.6rem; line-height: 1.1; }
+.card-chip .city-emoji { display: block; }
+
+.friesland { background: var(--panel); border-radius: var(--radius); padding: 8px; }
+.friesland svg { display: block; width: 100%; height: auto; }
+.friesland .land { fill: rgba(74,163,224,.10); stroke: rgba(74,163,224,.35); stroke-width: 1.5; }
+.friesland .vaart { stroke: rgba(154,166,189,.5); stroke-width: 3; stroke-linecap: round; }
+.friesland .vaart.lit { stroke: #4aa3e0; stroke-width: 4.5; filter: drop-shadow(0 0 4px rgba(74,163,224,.8)); }
+.friesland .stad-node circle { fill: var(--panel2); stroke: rgba(255,255,255,.35); stroke-width: 1.5; }
+.friesland .stad-node text { font-size: 12px; }
+.friesland .stad-node .stad-label { font-size: 8px; fill: var(--muted); font-weight: 600; }
+.friesland .stad-node.stamped circle { fill: #14568f; stroke: #4aa3e0; }
+.friesland .stad-node.stamped .stad-label { fill: #4aa3e0; }
+.friesland .stad-node.gold circle { stroke: #ffb703; animation: goldpulse 1.4s ease-in-out infinite; }
+
+#stampOverlay {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(10, 14, 22, .82);
+  pointer-events: none;
+}
+#stampOverlay .stamp-fly {
+  font-size: 5.5rem;
+  animation: stampdrop .5s cubic-bezier(.2, 1.6, .4, 1) forwards;
+  filter: drop-shadow(0 10px 22px rgba(0,0,0,.6));
+}
+#stampOverlay .stamp-city {
+  margin-top: 10px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #7fc2ff;
+  background: rgba(21,86,156,.25);
+  border: 2px solid #4aa3e0;
+  border-radius: 14px;
+  padding: 8px 22px;
+  transform: rotate(-6deg);
+}
+#stampOverlay .klak {
+  margin-top: 14px;
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: .2em;
+  color: var(--accent);
+  animation: klakpop .5s ease .25s backwards;
+}
+@keyframes stampdrop {
+  0% { transform: translateY(-140vh) scale(1.4); opacity: 0; }
+  70% { transform: translateY(0) scale(.95); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes klakpop { 0% { transform: scale(2.2); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+.badge.ink { background: rgba(21,86,156,.25); color: #7fc2ff; border: 1px solid #4aa3e0; }
+.badge.gold { background: rgba(255,183,3,.18); color: var(--accent); border: 1px solid rgba(255,183,3,.55); }
