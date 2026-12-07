@@ -2,46 +2,75 @@
 
 const gameLib = require('./elfsteden');
 
-// Stempelen mag pas met een open It giet oan!; daarna speelt de robot de
-// ontbrekende steden (zwaarste eerst, zodat de voorsprong op de kaart staat),
-// pikt koplopers met een Wak en legt alleen echt nutteloze kaarten af.
+// Stempelen mag pas met een open It giet oan! en alleen de volgende stad op
+// de route. Pech wordt eerst opgelost, koplopers worden gepest met Wak en
+// pechkaarten, en alleen echt nutteloze kaarten worden afgelegd.
+function remedyFor(hazard) {
+  if (hazard === 'scheur') return 'veegwagen';
+  if (hazard === 'schaatsen') return 'slijpmachine';
+  return null;
+}
+
 function chooseAction(game, playerIdx) {
   const p = game.players[playerIdx];
+  const top = gameLib.statusTop(p);
 
-  if (!p.startOpen && p.hand.includes('itgietoan')) {
+  const remedy = remedyFor(top);
+  if (remedy && p.hand.includes(remedy)) return { kind: 'self', card: remedy };
+
+  if (top !== 'itgietoan' && p.hand.includes('itgietoan') && gameLib.canPlaySelf(p, 'itgietoan').ok) {
     return { kind: 'self', card: 'itgietoan' };
   }
 
-  if (p.startOpen) {
-    const missing = p.hand
-      .filter((c) => gameLib.isCity(c) && !gameLib.hasStamped(p, c))
-      .sort((a, b) => gameLib.cityKm(b) - gameLib.cityKm(a));
-    if (missing.length) return { kind: 'self', card: missing[0] };
+  if (top === 'itgietoan') {
+    const next = gameLib.nextCity(p);
+    if (next && p.hand.includes(next)) return { kind: 'self', card: next };
   }
 
-  const leaders = game.players
-    .map((q, i) => ({ i, total: gameLib.totalKm(q) }))
-    .filter((q) => q.i !== playerIdx && q.total > 0)
-    .sort((a, b) => b.total - a.total);
-  for (const leader of leaders) {
-    if (p.hand.includes('wak') && gameLib.canAttack(game, playerIdx, leader.i, 'wak').ok) {
-      return { kind: 'attack', card: 'wak', target: leader.i };
-    }
-  }
+  const attack = attackAction(game, playerIdx);
+  if (attack) return attack;
 
   return { kind: 'afleggen', card: discardCard(game, playerIdx) };
 }
 
+function leaders(game, selfIdx) {
+  return game.players
+    .map((q, i) => ({ i, total: gameLib.totalKm(q) }))
+    .filter((q) => q.i !== selfIdx)
+    .sort((a, b) => b.total - a.total);
+}
+
+function attackAction(game, playerIdx) {
+  for (const target of leaders(game, playerIdx)) {
+    for (const card of ['wak', 'scheur', 'schaatsen', 'kluun']) {
+      if (!game.players[playerIdx].hand.includes(card)) continue;
+      if (gameLib.canAttack(game, playerIdx, target.i, card).ok) {
+        return { kind: 'attack', card, target: target.i };
+      }
+    }
+  }
+  return null;
+}
+
 function discardCard(game, playerIdx) {
   const p = game.players[playerIdx];
+  const top = gameLib.statusTop(p);
+  const next = gameLib.nextCity(p);
 
-  const dupelicate = p.hand.find((c) => gameLib.isCity(c) && gameLib.hasStamped(p, c));
-  if (dupelicate) return dupelicate;
+  const wrongCity = p.hand.find((c) => gameLib.isCity(c) && c !== next);
+  if (wrongCity) return wrongCity;
 
-  if (p.hand.includes('itgietoan') && p.startOpen) return 'itgietoan';
+  if (p.hand.includes('itgietoan') && top === 'itgietoan') return 'itgietoan';
 
-  const spareCity = p.hand.find((c) => gameLib.isCity(c));
-  if (spareCity) return spareCity;
+  const unneededRemedy = p.hand.find((c) => {
+    if (c === 'veegwagen') return top !== 'scheur';
+    if (c === 'slijpmachine') return top !== 'schaatsen';
+    return false;
+  });
+  if (unneededRemedy) return unneededRemedy;
+
+  const pech = p.hand.find((c) => gameLib.ATTACK_CARDS.includes(c));
+  if (pech) return pech;
 
   return p.hand[0];
 }

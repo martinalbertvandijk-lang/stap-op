@@ -21,14 +21,26 @@ const CITY_INFO = Object.fromEntries(CITIES.map((c) => [c.id, c]));
 const CARD_NAMES = {
   itgietoan: 'It giet oan!',
   wak: 'Wak!',
+  scheur: 'Scheur in ijs',
+  schaatsen: 'Botte schaatsen',
+  kluun: 'Kluun plek',
+  veegwagen: 'Veegwagen',
+  slijpmachine: 'Slijpmachine',
   ...Object.fromEntries(CITIES.map((c) => [c.id, c.name])),
 };
 
 const CARD_SUBS = {
   itgietoan: 'start je tocht \u2014 stempelen mag',
   wak: 'tegenstander levert een stempel in',
+  scheur: 'pech \u2014 los op met de Veegwagen',
+  schaatsen: 'pech \u2014 los op met de Slijpmachine',
+  kluun: 'pech \u2014 oplossen met It giet oan!',
+  veegwagen: 'herstelt een scheur in ijs',
+  slijpmachine: 'herstelt botte schaatsen',
   ...Object.fromEntries(CITIES.map((c) => [c.id, `${c.km} km \u00b7 ${c.sub}`])),
 };
+
+const PEST_CARDS = ['wak', 'scheur', 'schaatsen', 'kluun'];
 
 const TOTAL_KM = 200;
 const TOTAL_STAMPS = 11;
@@ -39,28 +51,25 @@ function isCity(card) {
 
 function cardClass(card) {
   if (isCity(card)) return 'card-stad';
-  if (card === 'wak') return 'card-hindernis';
+  if (PEST_CARDS.includes(card)) return 'card-hindernis';
+  if (card === 'veegwagen' || card === 'slijpmachine') return 'card-herstel';
   return 'card-start';
+}
+
+function cardEmoji(card) {
+  if (isCity(card) || card === 'itgietoan') return null;
+  return ({ wak: '\ud83d\udd73\ufe0f', scheur: '\ud83e\uddca', schaatsen: '\ud83d\ude34', kluun: '\ud83d\udeb6', veegwagen: '\ud83d\ude9b', slijpmachine: '\u2699\ufe0f' })[card] || null;
 }
 
 function cardChip(card) {
   const el = document.createElement('div');
   el.className = `card-chip ${cardClass(card)}`;
   const city = CITY_INFO[card];
-  if (city) {
+  const emojiText = city ? city.emoji : (card === 'itgietoan' ? '\u26f8' : cardEmoji(card));
+  if (emojiText) {
     const emoji = document.createElement('span');
     emoji.className = 'city-emoji';
-    emoji.textContent = city.emoji;
-    el.appendChild(emoji);
-  } else if (card === 'itgietoan') {
-    const emoji = document.createElement('span');
-    emoji.className = 'city-emoji';
-    emoji.textContent = '\u26f8';
-    el.appendChild(emoji);
-  } else if (card === 'wak') {
-    const emoji = document.createElement('span');
-    emoji.className = 'city-emoji';
-    emoji.textContent = '\ud83d\udd73\ufe0f';
+    emoji.textContent = emojiText;
     el.appendChild(emoji);
   }
   const name = document.createElement('span');
@@ -74,13 +83,15 @@ function cardChip(card) {
 }
 
 // E\u00e9n vakje van de stempelkaart: stadswapen als lichtgrijs watermerk, met een
-// blauwe inktstempel zodra de stad behaald is (of gouden pulse als dit de
-// laatste ontbrekende stad is bij 10 van de 11).
-function stampCell(city, stamped, goldMissing) {
+// blauwe inktstempel zodra de stad behaald is, een markering voor de volgende
+// verplichte stad op de route, en een gouden pulse als dit de laatste
+// ontbrekende stad is bij 10 van de 11.
+function stampCell(city, stamped, goldMissing, next) {
   const cell = document.createElement('div');
   cell.className = 'stamp-cell';
   if (stamped) cell.classList.add('stamped');
   if (goldMissing) cell.classList.add('gold');
+  if (next) cell.classList.add('next');
   const wm = document.createElement('span');
   wm.className = 'watermark';
   wm.textContent = city.emoji;
@@ -103,12 +114,12 @@ function stampCell(city, stamped, goldMissing) {
 }
 
 // De volledige stempelkaart (11 vakjes) voor de eigen speler.
-function stempelkaart(stamped, goldMissing) {
+function stempelkaart(stamped, goldMissing, nextCity) {
   const wrap = document.createElement('div');
   wrap.className = 'stempelkaart';
   const stampedSet = new Set(stamped || []);
   for (const city of CITIES) {
-    wrap.appendChild(stampCell(city, stampedSet.has(city.id), goldMissing === city.id));
+    wrap.appendChild(stampCell(city, stampedSet.has(city.id), goldMissing === city.id, nextCity === city.id));
   }
   return wrap;
 }
@@ -131,7 +142,7 @@ function miniStempelkaart(stamped, goldMissing) {
 }
 
 // Gestileerde kaart van Friesland: 11 steden verbonden door bevroren vaarten.
-// newMap() geeft een container terug; updateMap(el, stamped, goldMissing, counts)
+// newMap() geeft een container terug; update(el, stamped, goldMissing, lit)
 // kleurt de steden en vaarten van de speler.
 const MAP_POINTS = {
   leeuwarden: { x: 218, y: 62 },

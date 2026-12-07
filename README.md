@@ -153,17 +153,33 @@ een tegenstander leggen of afleggen.
 | 10 | Franeker (Planetarium) | 25 km | 4× |
 | 11 | Dokkum (molens op de bolwerken) | 30 km | 4× |
 
-Daarnaast: **12× It giet oan!** (start je tocht) en **4× Wak!** (pechkaart).
+Daarnaast (totaal 90 kaarten):
+
+| Kaart | Aantal | Werking |
+| ----- | ------ | ------- |
+| **It giet oan!** | 14× | start je tocht — pas dan mag je stempelen |
+| **Wak!** | 4× | tegenstander levert zijn zwaarste stempel in |
+| **Scheur in ijs** | 3× | pech — los op met de Veegwagen |
+| **Botte schaatsen** | 3× | pech — los op met de Slijpmachine |
+| **Kluun plek** | 2× | pech — los op met (opnieuw) It giet oan! |
+| **Veegwagen** | 8× | herstelt een scheur in ijs |
+| **Slijpmachine** | 8× | herstelt botte schaatsen |
 
 **Regels in het kort:**
 
-- Stempelen mag pas met een open **It giet oan!**-kaart; daarna mag je elke
-  stadskaart direct spelen, in vrije volgorde.
-- Staat een stad al op je stempelkaart? Dan is de dubbele kaart nutteloos:
-  afleggen.
+- Stempelen mag pas met een open **It giet oan!**-kaart, en de steden moeten in
+  de juiste **Elfsteden-volgorde**: Leeuwarden → Sneek → IJlst → Sloten →
+  Stavoren → Hindeloopen → Workum → Bolsward → Harlingen → Franeker → Dokkum.
+  De volgende verplichte stad is gemarkeerd op je stempelkaart; kaarten van
+  latere steden leg je af tot ze aan de beurt zijn.
+- **Pestkaarten** leg je bij een tegenstander die It giet oan! open heeft:
+  *Scheur in ijs* en *Botte schaatsen* blokkeren het stempelen tot de
+  bijbehorende herstelkaart is gespeeld (en daarna moet weer It giet oan!
+  worden geroepen), *Kluun plek* verdwijnt zodra de speler opnieuw It giet
+  oan! roept.
 - **Wak!** leg je bij een tegenstander die It giet oan! open heeft én minstens
-  één stempel: die speler levert de stad met de hoogste kilometerwaarde (zoals
-  Dokkum, 30 km) weer in op de aflegstapel.
+  één stempel: die speler levert de stad met de hoogste kilometerwaarde (meestal
+  zijn laatste stad) weer in op de aflegstapel.
 - Heb je 10 van de 11 steden? Dan pulseert de laatste ontbrekende stad met een
   gouden gloed: de Bonkevaart-finish in Leeuwarden nadert.
 
