@@ -4,6 +4,10 @@ Digitale versie van het klassieke Nederlandse fietskaartspel **Stap op** (SIO, �
 Speel met 2 tot 4 spelers: iedereen houdt zijn kaarten op de eigen telefoon, het
 centrale scherm (laptop, tablet of TV) is de speeltafel.
 
+> **Ook in deze repo: het ⛸️ Elfstedenspel** — zelfde interface, andere slag.
+> Telefoons openen `http://<ip>:3000/elfsteden/`, het centrale scherm
+> `http://<ip>:3000/elfsteden/tv`. Zie [Elfstedenspel](#elfstedenspel-) hieronder.
+
 ## Spelidee
 
 Speel tegen mensen **en/of tegen een robot**: op het centrale scherm voeg je in de
@@ -111,22 +115,76 @@ naast de FastAPI-service, zie de README van de `database`-repo):
 
 | Bestand | Inhoud |
 | ------- | ------ |
-| `game.js` | Spelengine: deck, stapels, regelcontrole, winst (zonder I/O) |
-| `bot.js` | Robotspeler: kiest een geldige, redelijk slimme zet |
-| `server.js` | Express + Socket.IO: kamers (privé/publiek), matchmaking, robotbeurten, gamestats-push |
-| `public/index.html` | Centraal scherm: kamercode, km-standen, status, log |
-| `public/speler.html` | Telefoon: kaarthand, acties, tegenstanders |
+| `game.js` | Spelengine Stap op: deck, stapels, regelcontrole, winst (zonder I/O) |
+| `bot.js` | Robotspeler Stap op: kiest een geldige, redelijk slimme zet |
+| `elfsteden.js` | Spelengine Elfstedenspel: 11 steden, stempelkaart, Wak-regel |
+| `elfstedenbot.js` | Robotspeler Elfstedenspel |
+| `server.js` | Express + Socket.IO: kamers (privé/publiek), matchmaking, robotbeurten, gamestats-push — voor **beide** spellen |
+| `public/index.html` | Stap op, centraal scherm: kamercode, km-standen, status, log |
+| `public/speler.html` | Stap op, telefoon: kaarthand, acties, tegenstanders |
+| `public/elfsteden/` | Elfstedenspel: telefoonpagina (stempelkaart + animatie) en centraal scherm (Friesland-kaart) |
 | `public/qrcode.js` | QR-generator (MIT, Kazuhiko Arase) voor de inscancode |
 | `public/ui.js`, `public/style.css` | Gedeelde kaartweergave en stijl |
-| `test/engine.test.js` | Regeltests (deck, beurten, hinder/herstel, wind, winst) |
+| `test/engine.test.js` | Regeltests Stap op (deck, beurten, hinder/herstel, wind, winst) |
 | `test/bot.test.js` | 15 robot-tegen-robot potjes + gerichte strategiechecks |
 | `test/sim.test.js` | 25 volledige simulaties zonder blokkades |
 | `test/smoke.test.js` | Server-start, pagina's en socket-flow |
+| `test/elfsteden.test.js` | Regeltests Elfstedenspel (deck 64, Wak, winst, robots) |
+| `test/elfsteden.smoke.test.js` | Server-flow Elfstedenspel (pagina's, kamer, stempelen, gamestats) |
+
+## Elfstedenspel ⛸️
+
+Verzamel als eerste **alle 11 steden** op je stempelkaart — de afstanden tellen
+samen precies op tot **200 km**. Elke beurt trek je automatisch een kaart en
+speel je er één: een stad stempelen, **It giet oan!** roepen, een **Wak!** bij
+een tegenstander leggen of afleggen.
+
+| Nr. | Stad | Afstand | In de trekstapel (64 kaarten totaal) |
+| --- | ---- | ------- | ------------------------------------ |
+| 1 | Leeuwarden (start, de Oldehove) | 10 km | 5× |
+| 2 | Sneek (Waterpoort) | 20 km | 5× |
+| 3 | IJlst (Molen De Rat) | 10 km | 5× |
+| 4 | Sloten (molen en stadswal) | 15 km | 5× |
+| 5 | Stavoren (Vrouwtje van Stavoren) | 20 km | 4× |
+| 6 | Hindeloopen (houten bruggetjes) | 15 km | 4× |
+| 7 | Workum (haven) | 15 km | 4× |
+| 8 | Bolsward (Broerekerk) | 20 km | 4× |
+| 9 | Harlingen (vuurtoren, Waddenzee) | 20 km | 4× |
+| 10 | Franeker (Planetarium) | 25 km | 4× |
+| 11 | Dokkum (molens op de bolwerken) | 30 km | 4× |
+
+Daarnaast: **12× It giet oan!** (start je tocht) en **4× Wak!** (pechkaart).
+
+**Regels in het kort:**
+
+- Stempelen mag pas met een open **It giet oan!**-kaart; daarna mag je elke
+  stadskaart direct spelen, in vrije volgorde.
+- Staat een stad al op je stempelkaart? Dan is de dubbele kaart nutteloos:
+  afleggen.
+- **Wak!** leg je bij een tegenstander die It giet oan! open heeft én minstens
+  één stempel: die speler levert de stad met de hoogste kilometerwaarde (zoals
+  Dokkum, 30 km) weer in op de aflegstapel.
+- Heb je 10 van de 11 steden? Dan pulseert de laatste ontbrekende stad met een
+  gouden gloed: de Bonkevaart-finish in Leeuwarden nadert.
+
+**Visueel:** op de telefoon krijg je een echte kartonnen stempelkaart met 11
+vakjes (stadswapens als watermerk); bij elke stempel valt er een virtuele
+stempel op het scherm met een screen-shake en een droog **"KLAK!"**-geluid, en
+telt de kilometerteller direct op. Tegenstanders zien je compacte
+mini-stempelkaart (11 stipjes), zodat je weet wie je nog een Wak moet geven. Op
+het centrale scherm ligt een gestileerde kaart van Friesland: de 11 steden
+verbonden door bevroren vaarten, die ijsblauw oplichten bij de speler aan de
+beurt.
+
+Spelen: telefoons op `http://<ip>:3000/elfsteden/`, centraal scherm op
+`http://<ip>:3000/elfsteden/tv` — kamers, robots, QR-code, beurttimer en
+gamestats werken precies zoals bij Stap op.
+
 
 ## Tests
 
 ```bash
-npm test        # engine-tests
-node test/sim.test.js
-node test/smoke.test.js
+npm test        # alle tests (beide spellen)
+node test/elfsteden.test.js
+node test/elfsteden.smoke.test.js
 ```
