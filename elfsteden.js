@@ -15,8 +15,13 @@ const CITIES = [
 ];
 
 const EXTRA_CARDS = [
-  { id: 'itgietoan', name: 'It giet oan!', copies: 12 },
+  { id: 'itgietoan', name: 'It giet oan!', copies: 14 },
   { id: 'wak', name: 'Wak!', copies: 4 },
+  { id: 'scheur', name: 'Scheur in ijs', copies: 3 },
+  { id: 'schaatsen', name: 'Botte schaatsen', copies: 3 },
+  { id: 'kluun', name: 'Kluun plek', copies: 2 },
+  { id: 'veegwagen', name: 'Veegwagen', copies: 8 },
+  { id: 'slijpmachine', name: 'Slijpmachine', copies: 8 },
 ];
 
 const CARD_NAMES = Object.fromEntries(
@@ -31,6 +36,9 @@ const DECK_COMPOSITION = [
   ...CITIES.map((c) => [c.id, c.copies]),
   ...EXTRA_CARDS.map((c) => [c.id, c.copies]),
 ];
+
+const HINDERNISSEN = ['scheur', 'schaatsen', 'kluun'];
+const ATTACK_CARDS = ['wak', 'scheur', 'schaatsen', 'kluun'];
 
 const HAND_SIZE = 5;
 const TOTAL_KM = 200;
@@ -72,7 +80,7 @@ function createPlayer(id, name) {
     name,
     hand: [],
     stamped: [],
-    startOpen: false,
+    statusStack: [],
   };
 }
 
@@ -96,12 +104,26 @@ function createGame(playerNames, rng) {
   return game;
 }
 
+function statusTop(player) {
+  return player.statusStack.length ? player.statusStack[player.statusStack.length - 1] : null;
+}
+
+function startOpen(player) {
+  return statusTop(player) === 'itgietoan';
+}
+
 function totalKm(player) {
   return player.stamped.reduce((sum, card) => sum + cityKm(card), 0);
 }
 
 function hasStamped(player, card) {
   return player.stamped.includes(card);
+}
+
+// De steden moeten in de Elfsteden-volgorde: de volgende verplichte stad is
+// altijd degene die direct na de laatste gestempelde stad op de route ligt.
+function nextCity(player) {
+  return CITY_IDS[player.stamped.length] || null;
 }
 
 // Welke stad verliest een speler als hij in een Wak valt? De stad met de
@@ -121,21 +143,39 @@ function wakLossCity(player) {
 }
 
 function canPlaySelf(player, card) {
+  const top = statusTop(player);
   if (isCity(card)) {
-    if (!player.startOpen) {
+    if (top !== 'itgietoan') {
       return { ok: false, reason: 'Je hebt geen It giet oan!-kaart open liggen.' };
     }
     if (hasStamped(player, card)) {
       return { ok: false, reason: `${cardName(card)} staat al op je stempelkaart — deze dubbele moet je afleggen.` };
     }
+    const next = nextCity(player);
+    if (card !== next) {
+      return { ok: false, reason: `De steden moeten in de Elfsteden-volgorde: stempel eerst ${cardName(next)}.` };
+    }
     return { ok: true };
   }
   switch (card) {
     case 'itgietoan':
-      if (player.startOpen) return { ok: false, reason: 'Je hebt al It giet oan! open liggen.' };
+      if (top === 'itgietoan') return { ok: false, reason: 'Je hebt al It giet oan! open liggen.' };
+      if (top === 'scheur' || top === 'schaatsen') {
+        return { ok: false, reason: 'Los eerst je pech op met de bijbehorende herstelkaart.' };
+      }
+      return { ok: true };
+    case 'veegwagen':
+      if (top !== 'scheur') return { ok: false, reason: 'De Veegwagen werkt alleen bij een scheur in het ijs.' };
+      return { ok: true };
+    case 'slijpmachine':
+      if (top !== 'schaatsen') return { ok: false, reason: 'De Slijpmachine werkt alleen bij botte schaatsen.' };
       return { ok: true };
     case 'wak':
       return { ok: false, reason: 'Een Wak leg je bij een tegenstander.' };
+    case 'scheur':
+    case 'schaatsen':
+    case 'kluun':
+      return { ok: false, reason: 'Pechkaarten leg je bij een tegenstander.' };
     default:
       return { ok: false, reason: 'Onbekende kaart.' };
   }
@@ -143,10 +183,12 @@ function canPlaySelf(player, card) {
 
 function canAttack(game, attackerIdx, targetIdx, card) {
   const target = game.players[targetIdx];
-  if (targetIdx === attackerIdx) return { ok: false, reason: 'Je kunt jezelf niet in een Wak laten vallen.' };
-  if (card !== 'wak') return { ok: false, reason: 'Deze kaart kun je niet bij een tegenstander leggen.' };
-  if (!target.startOpen) return { ok: false, reason: `${target.name} ligt nog stil — er is geen It giet oan! open.` };
-  if (target.stamped.length === 0) return { ok: false, reason: `${target.name} heeft nog geen stempels om in te leveren.` };
+  if (targetIdx === attackerIdx) return { ok: false, reason: 'Je kunt jezelf niet peste.' };
+  if (!ATTACK_CARDS.includes(card)) return { ok: false, reason: 'Deze kaart kun je niet bij een tegenstander leggen.' };
+  if (!startOpen(target)) return { ok: false, reason: `${target.name} ligt nog stil — er is geen It giet oan! open.` };
+  if (card === 'wak' && target.stamped.length === 0) {
+    return { ok: false, reason: `${target.name} heeft nog geen stempels om in te leveren.` };
+  }
   return { ok: true };
 }
 
@@ -168,6 +210,9 @@ function addLog(game, text) {
 function recycleDeck(game) {
   let recycled = game.discardPile.slice();
   game.discardPile = [];
+  for (const p of game.players) {
+    while (p.statusStack.length > 1) recycled.push(p.statusStack.shift());
+  }
   const minCirculation = game.players.length * (HAND_SIZE + 1);
   if (recycled.length < minCirculation) {
     for (const p of game.players) {
@@ -176,7 +221,7 @@ function recycleDeck(game) {
     addLog(game, 'Er zijn te weinig kaarten in omloop: alle handkaarten behalve de laatste gaan terug in de trekstapel.');
   }
   game.drawPile = shuffle(recycled, game.rng);
-  addLog(game, 'De trekstapel was op: de aflegstapel gaat terug in de trekstapel.');
+  addLog(game, 'De trekstapel was op: alle statuskaarten behalve de bovenste gaan terug in de trekstapel.');
 }
 
 function drawCard(game) {
@@ -203,8 +248,14 @@ function playCard(game, playerIdx, action) {
       player.stamped.push(card);
       logText = `${player.name} stempelt ${cardName(card)} (${cityKm(card)} km).`;
     } else if (card === 'itgietoan') {
-      player.startOpen = true;
+      player.statusStack.push('itgietoan');
       logText = `${player.name} roept It giet oan! — de tocht begint.`;
+    } else if (card === 'veegwagen') {
+      player.statusStack.push('veegwagen');
+      logText = `${player.name} dicht de scheur met de Veegwagen.`;
+    } else if (card === 'slijpmachine') {
+      player.statusStack.push('slijpmachine');
+      logText = `${player.name} slijpt de schaatsen met de Slijpmachine.`;
     }
   } else if (kind === 'attack') {
     if (target === undefined || target === null) return { ok: false, error: 'Kies een tegenstander.' };
@@ -212,10 +263,15 @@ function playCard(game, playerIdx, action) {
     if (!check.ok) return { ok: false, error: check.reason };
     player.hand.splice(handIdx, 1);
     const victim = game.players[target];
-    const lost = wakLossCity(victim);
-    victim.stamped = victim.stamped.filter((c) => c !== lost);
-    game.discardPile.push(lost);
-    logText = `${player.name} laat ${victim.name} in een Wak vallen — de stempel ${cardName(lost)} (${cityKm(lost)} km) gaat eraan af.`;
+    if (card === 'wak') {
+      const lost = wakLossCity(victim);
+      victim.stamped = victim.stamped.filter((c) => c !== lost);
+      game.discardPile.push(lost);
+      logText = `${player.name} laat ${victim.name} in een Wak vallen — de stempel ${cardName(lost)} (${cityKm(lost)} km) gaat eraan af.`;
+    } else {
+      victim.statusStack.push(card);
+      logText = `${player.name} legt ${cardName(card)} voor ${victim.name}.`;
+    }
   } else if (kind === 'afleggen') {
     player.hand.splice(handIdx, 1);
     game.discardPile.push(card);
@@ -229,7 +285,7 @@ function playCard(game, playerIdx, action) {
   if (hasWon(player)) {
     game.phase = 'finished';
     game.winner = playerIdx;
-    addLog(game, `${player.name} heeft alle 11 steden — precies 200 km — en wint!`);
+    addLog(game, `${player.name} heeft alle 11 steden in de juiste volgorde — precies 200 km — en wint!`);
     return { ok: true };
   }
 
@@ -249,8 +305,11 @@ function publicState(game, forPlayerId) {
     players: game.players.map((p, i) => ({
       id: p.id,
       name: p.name,
-      startOpen: p.startOpen,
+      startOpen: startOpen(p),
+      statusTop: statusTop(p),
+      hazard: HINDERNISSEN.includes(statusTop(p)) ? statusTop(p) : null,
       stamped: p.stamped.slice(),
+      nextCity: nextCity(p),
       total: totalKm(p),
       missing: TOTAL_STAMPS - p.stamped.length,
       handCount: p.hand.length,
@@ -274,6 +333,8 @@ module.exports = {
   CITY_KM,
   CITY_COPIES,
   DECK_COMPOSITION,
+  HINDERNISSEN,
+  ATTACK_CARDS,
   HAND_SIZE,
   TOTAL_KM,
   TOTAL_STAMPS,
@@ -283,8 +344,11 @@ module.exports = {
   createDeck,
   createPlayer,
   createGame,
+  statusTop,
+  startOpen,
   totalKm,
   hasStamped,
+  nextCity,
   wakLossCity,
   canPlaySelf,
   canAttack,
