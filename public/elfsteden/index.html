@@ -563,7 +563,8 @@
       if (!lastStamped.includes(city)) stampQueue.push(city);
     }
     lastStamped = now;
-    if (stampQueue.length && $('stampOverlay').classList.contains('hidden')) {
+    const activeOverlay = $('stampOverlay');
+    if (stampQueue.length && (!activeOverlay || activeOverlay.classList.contains('hidden'))) {
       playStamp(stampQueue.shift());
     }
   }
@@ -712,10 +713,11 @@
   }
 
   function renderGame(msg) {
-    checkWakAlerts(msg);
+    checkPechAlerts(msg);
     const st = msg.state;
     $('roomTag').textContent = 'Kamer ' + msg.room;
     const myP = st.players[me];
+    detectNewStamps(myP);
     const turnName = st.players[st.turn] ? st.players[st.turn].name : '?';
 
     const bar = $('turnbar');
