@@ -167,16 +167,18 @@ Daarnaast (totaal 90 kaarten):
 
 **Regels in het kort:**
 
-- Stempelen mag pas met een open **It giet oan!**-kaart, en de steden moeten in
-  de juiste **Elfsteden-volgorde**: Leeuwarden → Sneek → IJlst → Sloten →
-  Stavoren → Hindeloopen → Workum → Bolsward → Harlingen → Franeker → Dokkum.
-  De volgende verplichte stad is gemarkeerd op je stempelkaart; kaarten van
-  latere steden leg je af tot ze aan de beurt zijn.
+- Stempelen mag pas met een open **It giet oan!**-kaart. De steden mag je in
+  **willekeurige volgorde** stempelen (dus Sneek eerst en Dokkum als laatste
+  mag ook). Heb je een stad al op je stempelkaart? Dan is de dubbele kaart
+  nutteloos en leg je hem af (of bewaar hem om niemand te blokkeren — dubbelen
+  kun je niet spelen).
 - **Pestkaarten** leg je bij een tegenstander die It giet oan! open heeft:
   *Scheur in ijs* en *Botte schaatsen* blokkeren het stempelen tot de
   bijbehorende herstelkaart is gespeeld (en daarna moet weer It giet oan!
   worden geroepen), *Kluun plek* verdwijnt zodra de speler opnieuw It giet
-  oan! roept.
+  oan! roept. De statusbadge op je scherm noemt altijd welke kaart je nodig
+  hebt (bijv. "⛔ Scheur in ijs → Veegwagen"), en het actieblad van de
+  Veegwagen/Slijpmachine legt uit wanneer ze werken met een **Herstellen**-knop.
 - **Wak!** leg je bij een tegenstander die It giet oan! open heeft én minstens
   één stempel: die speler levert de stad met de hoogste kilometerwaarde (meestal
   zijn laatste stad) weer in op de aflegstapel.

@@ -285,9 +285,9 @@
       status.appendChild(badge(p.startOpen ? 'It giet oan! ✓' : 'nog stil', p.startOpen ? 'on' : 'muted'));
       if (p.statusTop === 'veegwagen') status.appendChild(badge('🚛 Veegwagen', 'wind'));
       if (p.statusTop === 'slijpmachine') status.appendChild(badge('⚙️ Slijpmachine', 'wind'));
-      if (p.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[p.hazard], 'off'));
+      if (p.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[p.hazard] + ' → ' + CARD_NAMES[REMEDY_FOR[p.hazard]], 'off'));
       status.appendChild(badge(p.stamped.length + ' / 11 steden', 'wind'));
-      status.appendChild(badge('→ ' + (CARD_NAMES[p.nextCity] || 'klaar'), 'gold'));
+
       status.appendChild(badge('🃏 ' + p.handCount + ' kaarten', 'ink'));
 
       card.append(head, status, miniStempelkaart(p.stamped, goldMissingOf(p)));

@@ -120,12 +120,6 @@ function hasStamped(player, card) {
   return player.stamped.includes(card);
 }
 
-// De steden moeten in de Elfsteden-volgorde: de volgende verplichte stad is
-// altijd degene die direct na de laatste gestempelde stad op de route ligt.
-function nextCity(player) {
-  return CITY_IDS[player.stamped.length] || null;
-}
-
 // Welke stad verliest een speler als hij in een Wak valt? De stad met de
 // hoogste kilometerwaarde; bij gelijkspel de laatste stad op de route.
 function wakLossCity(player) {
@@ -150,10 +144,6 @@ function canPlaySelf(player, card) {
     }
     if (hasStamped(player, card)) {
       return { ok: false, reason: `${cardName(card)} staat al op je stempelkaart — deze dubbele moet je afleggen.` };
-    }
-    const next = nextCity(player);
-    if (card !== next) {
-      return { ok: false, reason: `De steden moeten in de Elfsteden-volgorde: stempel eerst ${cardName(next)}.` };
     }
     return { ok: true };
   }
@@ -285,7 +275,7 @@ function playCard(game, playerIdx, action) {
   if (hasWon(player)) {
     game.phase = 'finished';
     game.winner = playerIdx;
-    addLog(game, `${player.name} heeft alle 11 steden in de juiste volgorde — precies 200 km — en wint!`);
+    addLog(game, `${player.name} heeft alle 11 steden — precies 200 km — en wint!`);
     return { ok: true };
   }
 
@@ -309,7 +299,6 @@ function publicState(game, forPlayerId) {
       statusTop: statusTop(p),
       hazard: HINDERNISSEN.includes(statusTop(p)) ? statusTop(p) : null,
       stamped: p.stamped.slice(),
-      nextCity: nextCity(p),
       total: totalKm(p),
       missing: TOTAL_STAMPS - p.stamped.length,
       handCount: p.hand.length,
@@ -348,7 +337,6 @@ module.exports = {
   startOpen,
   totalKm,
   hasStamped,
-  nextCity,
   wakLossCity,
   canPlaySelf,
   canAttack,

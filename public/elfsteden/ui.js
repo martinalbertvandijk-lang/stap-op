@@ -42,6 +42,14 @@ const CARD_SUBS = {
 
 const PEST_CARDS = ['wak', 'scheur', 'schaatsen', 'kluun'];
 
+// Welke kaart lost welke pech op: nodig voor de uitleg bij de statusbadges
+// en in het actieblad van de herstelkaarten.
+const REMEDY_FOR = {
+  scheur: 'veegwagen',
+  schaatsen: 'slijpmachine',
+  kluun: 'itgietoan',
+};
+
 const TOTAL_KM = 200;
 const TOTAL_STAMPS = 11;
 
@@ -83,15 +91,13 @@ function cardChip(card) {
 }
 
 // E\u00e9n vakje van de stempelkaart: stadswapen als lichtgrijs watermerk, met een
-// blauwe inktstempel zodra de stad behaald is, een markering voor de volgende
-// verplichte stad op de route, en een gouden pulse als dit de laatste
-// ontbrekende stad is bij 10 van de 11.
-function stampCell(city, stamped, goldMissing, next) {
+// blauwe inktstempel zodra de stad behaald is, en een gouden pulse als dit de
+// laatste ontbrekende stad is bij 10 van de 11.
+function stampCell(city, stamped, goldMissing) {
   const cell = document.createElement('div');
   cell.className = 'stamp-cell';
   if (stamped) cell.classList.add('stamped');
   if (goldMissing) cell.classList.add('gold');
-  if (next) cell.classList.add('next');
   const wm = document.createElement('span');
   wm.className = 'watermark';
   wm.textContent = city.emoji;
@@ -114,12 +120,12 @@ function stampCell(city, stamped, goldMissing, next) {
 }
 
 // De volledige stempelkaart (11 vakjes) voor de eigen speler.
-function stempelkaart(stamped, goldMissing, nextCity) {
+function stempelkaart(stamped, goldMissing) {
   const wrap = document.createElement('div');
   wrap.className = 'stempelkaart';
   const stampedSet = new Set(stamped || []);
   for (const city of CITIES) {
-    wrap.appendChild(stampCell(city, stampedSet.has(city.id), goldMissing === city.id, nextCity === city.id));
+    wrap.appendChild(stampCell(city, stampedSet.has(city.id), goldMissing === city.id));
   }
   return wrap;
 }
