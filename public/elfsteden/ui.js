@@ -90,43 +90,59 @@ function cardChip(card) {
   return el;
 }
 
-// E\u00e9n vakje van de stempelkaart: stadswapen als lichtgrijs watermerk, met een
-// blauwe inktstempel zodra de stad behaald is, en een gouden pulse als dit de
-// laatste ontbrekende stad is bij 10 van de 11.
-function stampCell(city, stamped, goldMissing) {
+// E\u00e9n vakje van de stempelkaart, zoals op de echte Elfstedentocht-kaart:
+// stadsnaam bovenaan, een ronde stempelplaats in het midden en de afstand
+// onderaan. Behaalde steden krijgen een blauwe inktstempel met het stadswapen
+// (licht gekanteld, zoals een echte stempel); de laatste ontbrekende stad pulse
+// goud bij 10 van de 11.
+function stampCell(label, km, emoji, stamped, gold, rot, finish) {
   const cell = document.createElement('div');
-  cell.className = 'stamp-cell';
+  cell.className = 'stamp-cell' + (finish ? ' finish' : '');
   if (stamped) cell.classList.add('stamped');
-  if (goldMissing) cell.classList.add('gold');
-  const wm = document.createElement('span');
-  wm.className = 'watermark';
-  wm.textContent = city.emoji;
-  cell.appendChild(wm);
-  const label = document.createElement('span');
-  label.className = 'stamp-name';
-  label.textContent = city.name;
-  cell.appendChild(label);
-  const km = document.createElement('span');
-  km.className = 'stamp-km';
-  km.textContent = `${city.km} km`;
-  cell.appendChild(km);
-  if (stamped) {
-    const ink = document.createElement('span');
-    ink.className = 'ink';
-    ink.textContent = '\u2713';
-    cell.appendChild(ink);
-  }
+  if (gold) cell.classList.add('gold');
+  const nm = document.createElement('span');
+  nm.className = 'stamp-name';
+  nm.textContent = label;
+  cell.appendChild(nm);
+  const ring = document.createElement('span');
+  ring.className = 'ring';
+  ring.textContent = emoji;
+  ring.style.transform = `rotate(${rot}deg)`;
+  cell.appendChild(ring);
+  const kmEl = document.createElement('span');
+  kmEl.className = 'stamp-km';
+  kmEl.textContent = km;
+  cell.appendChild(kmEl);
   return cell;
 }
 
-// De volledige stempelkaart (11 vakjes) voor de eigen speler.
+// De volledige stempelkaart: 11 stadsvakjes plus het finishvakje van de
+// Bonkevaart in Leeuwarden (12 vakjes in een 3\u00d74-raster, zoals het echt).
 function stempelkaart(stamped, goldMissing) {
   const wrap = document.createElement('div');
   wrap.className = 'stempelkaart';
   const stampedSet = new Set(stamped || []);
-  for (const city of CITIES) {
-    wrap.appendChild(stampCell(city, stampedSet.has(city.id), goldMissing === city.id));
-  }
+  CITIES.forEach((city, i) => {
+    wrap.appendChild(stampCell(
+      city.name,
+      `${city.km} km`,
+      city.emoji,
+      stampedSet.has(city.id),
+      goldMissing === city.id,
+      -9 + ((i * 7) % 19),
+      false
+    ));
+  });
+  const klaar = stampedSet.size >= TOTAL_STAMPS;
+  wrap.appendChild(stampCell(
+    'Finish',
+    'Bonkevaart',
+    '\ud83c\udfc1',
+    klaar,
+    !klaar && stampedSet.size >= TOTAL_STAMPS - 1,
+    6,
+    true
+  ));
   return wrap;
 }
 

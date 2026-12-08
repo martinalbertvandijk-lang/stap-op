@@ -6,23 +6,23 @@
 <title>Elfstedenspel — Jouw kaarten</title>
 <link rel="stylesheet" href="style.css">
 <style>
-  main { max-width: 520px; margin: 0 auto; padding: 18px; padding-bottom: 120px; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  header h1 { font-size: 1.25rem; }
+  main { max-width: 520px; margin: 0 auto; padding: 10px 12px; padding-bottom: 96px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  header h1 { font-size: 1.1rem; }
   .roomtag { color: var(--muted); font-size: .9rem; }
   .turnbar {
-    border-radius: var(--radius); padding: 12px 16px; font-weight: 700; margin-bottom: 14px;
-    background: var(--panel);
+    border-radius: var(--radius); padding: 8px 14px; font-weight: 700; margin-bottom: 8px;
+    background: var(--panel); font-size: .95rem;
   }
   .turnbar.me { background: linear-gradient(90deg, #14568f, #4aa3e0); color: #fff; }
 
-  .section-title { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 8px; }
+  .section-title { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 5px; }
 
-  #myStatus { display: flex; flex-wrap: wrap; gap: 6px; }
+  #myStatus { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 
-  .kaart-switch { display: flex; gap: 8px; margin: 0 0 12px; }
+  .kaart-switch { display: flex; gap: 8px; margin: 0 0 8px; }
   .kaart-switch button {
-    flex: 1; padding: 10px 8px; border: none; border-radius: 999px;
+    flex: 1; padding: 7px 6px; border: none; border-radius: 999px; font-size: .92rem;
     background: var(--panel2); color: var(--text); font-weight: 700; cursor: pointer;
   }
   .kaart-switch button.chosen { background: var(--info); color: #fff; }
@@ -39,21 +39,23 @@
   #evalBox.sent #evalSend::after { content: ' \u2713 verstuurd'; }
 
   .opponent {
-    display: flex; flex-direction: column; gap: 8px;
-    background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
-    font-weight: 600;
+    display: flex; flex-direction: column; gap: 4px;
+    background: var(--panel); border-radius: 8px; padding: 6px 9px; margin-bottom: 5px;
+    font-weight: 600; font-size: .88rem;
   }
   .opponent .rowline { display: flex; align-items: center; gap: 10px; }
   .opponent .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
-  .opponent .badge { font-size: .68rem; padding: 2px 8px; }
+  .opponent .badge { font-size: .6rem; padding: 1px 6px; }
   .opponent.target { outline: 2px solid var(--info); cursor: pointer; }
   .opponent.dim { opacity: .45; }
 
-  #hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  #hand { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   #hand .card-chip {
-    min-height: 110px; font-size: 1rem; cursor: pointer;
+    min-height: 74px; font-size: .78rem; cursor: pointer;
     transition: transform .12s ease, box-shadow .12s ease;
   }
+  #hand .card-chip .sub { display: none; }
+  #hand .card-chip .city-emoji { font-size: 1.2rem; }
   #hand .card-chip:active { transform: scale(.96); }
   #hand .card-chip.selected { outline: 3px solid var(--info); box-shadow: 0 0 18px rgba(74,163,224,.35); }
   #hand.disabled { opacity: .5; pointer-events: none; }
@@ -92,6 +94,24 @@
   }
   #phoneLobby .lobbybtns button.secondary { background: var(--panel2); color: var(--text); }
   #phoneLobby .lobbybtns button:disabled { opacity: .45; cursor: not-allowed; }
+
+  #winOverlay {
+    position: fixed; inset: 0; z-index: 65;
+    background: rgba(10, 14, 22, .94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 30px;
+  }
+  #winOverlay .big-emoji { font-size: 5rem; animation: winpop .55s cubic-bezier(.2,1.6,.4,1); }
+  #winOverlay h2 { font-size: 1.7rem; margin: 12px 0 6px; color: var(--accent, #ffb703); }
+  #winOverlay p { color: var(--text); font-size: 1.02rem; }
+  #winOverlay button {
+    margin-top: 12px; background: var(--info); color: #fff; border: none;
+    border-radius: 999px; padding: 13px 34px; font-size: 1rem; font-weight: 700; cursor: pointer;
+    width: 100%; max-width: 320px;
+  }
+  #winOverlay button.secondary { background: var(--panel2); color: var(--text); }
+  #winOverlay button.linkish { background: none; color: var(--muted); text-decoration: underline; padding: 6px; font-weight: 400; }
+  @keyframes winpop { 0% { transform: scale(.2); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
   #wakOverlay {
     position: fixed; inset: 0; z-index: 60;
@@ -251,7 +271,6 @@
       </div>
     </div>
 
-    <div class="section-title">Jouw status</div>
     <div id="myStatus"></div>
 
     <div class="section-title">Jouw tocht</div>
@@ -284,6 +303,15 @@
 </div>
 
 <div id="turnTimer" class="hidden">⏱ <span id="turnTimerVal">0</span></div>
+
+<div id="winOverlay" class="hidden">
+  <div class="big-emoji">🏆</div>
+  <h2 id="winTitle"></h2>
+  <p>Alle 11 steden gestempeld — precies 200 km!</p>
+  <button id="winReplay">🔁 Opnieuw met dezelfde spelers</button>
+  <button id="winHome" class="secondary">🏠 Naar hoofdscherm</button>
+  <button id="winClose" class="linkish">Evaluatie invullen</button>
+</div>
 
 <div id="wakOverlay" class="hidden">
   <div class="big-emoji" id="wakEmoji">🕳️❄️</div>
@@ -574,6 +602,12 @@
     if (pendingAlerts.length) showAlert(pendingAlerts.shift());
   });
 
+  // ---------- Winnaar-popup ----------
+  let winShown = false;
+  $('winReplay').addEventListener('click', () => $('replayBtn').click());
+  $('winHome').addEventListener('click', () => $('homeBtn').click());
+  $('winClose').addEventListener('click', () => $('winOverlay').classList.add('hidden'));
+
   // ---------- Stempel-animatie: nieuwe stempels op de eigen kaart ----------
   let lastStamped = null;
   let stampQueue = [];
@@ -759,6 +793,17 @@
 
     if (st.phase === 'finished') resetInteraction();
     renderEndPanel(st);
+
+    if (st.phase === 'finished') {
+      if (!winShown) {
+        winShown = true;
+        $('winTitle').textContent = '🏆 ' + st.winner + ' wint!';
+        $('winOverlay').classList.remove('hidden');
+      }
+    } else {
+      winShown = false;
+      $('winOverlay').classList.add('hidden');
+    }
 
     syncTurnTimer(msg, myP);
 
