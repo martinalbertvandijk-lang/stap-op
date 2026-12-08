@@ -19,6 +19,14 @@
   .section-title { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 8px; }
 
   #myStatus { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .kaart-switch { display: flex; gap: 8px; margin: 0 0 12px; }
+  .kaart-switch button {
+    flex: 1; padding: 10px 8px; border: none; border-radius: 999px;
+    background: var(--panel2); color: var(--text); font-weight: 700; cursor: pointer;
+  }
+  .kaart-switch button.chosen { background: var(--info); color: #fff; }
+  #myMap.hidden { display: none; }
   #endPanel { background: var(--card, rgba(255,255,255,.06)); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
   #endPanel h2 { margin: 0 0 10px; }
   .endbtns { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -246,11 +254,13 @@
     <div class="section-title">Jouw status</div>
     <div id="myStatus"></div>
 
-    <div class="section-title">Jouw stempelkaart</div>
+    <div class="section-title">Jouw tocht</div>
+    <div id="kaartSwitch" class="kaart-switch">
+      <button id="switchStamps" type="button">🎫 Stempelkaart</button>
+      <button id="switchMap" type="button">🗺️ Routekaart</button>
+    </div>
     <div id="myStamps"></div>
-
-    <div class="section-title">De route — Elfstedentocht</div>
-    <div id="myMap"></div>
+    <div id="myMap" class="hidden"></div>
 
     <div class="section-title">Tegenstanders</div>
     <div id="opponents"></div>
@@ -390,6 +400,21 @@
   function clearSession() {
     try { localStorage.removeItem('elfstedenSession'); } catch (err) {}
   }
+
+  // Wisselen tussen stempelkaart en routekaart; de keuze blijft bewaard.
+  let kaartWeergave = 'stamps';
+  try { if (localStorage.getItem('elfstedenKaart') === 'map') kaartWeergave = 'map'; } catch (err) {}
+  function toonKaart(which) {
+    kaartWeergave = which;
+    try { localStorage.setItem('elfstedenKaart', which); } catch (err) {}
+    $('switchStamps').classList.toggle('chosen', which === 'stamps');
+    $('switchMap').classList.toggle('chosen', which === 'map');
+    $('myStamps').classList.toggle('hidden', which !== 'stamps');
+    $('myMap').classList.toggle('hidden', which !== 'map');
+  }
+  $('switchStamps').addEventListener('click', () => toonKaart('stamps'));
+  $('switchMap').addEventListener('click', () => toonKaart('map'));
+  toonKaart(kaartWeergave);
 
   socket.on('connect', () => {
     const s = loadSession();
