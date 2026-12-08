@@ -62,40 +62,42 @@ function stampingRequiresItGietOan() {
   assert.strictEqual(gameLib.totalKm(p), 10);
 }
 
-function citiesMustFollowRouteOrder() {
+function citiesInAnyOrder() {
   const game = freshGame();
   const p = game.players[0];
   startOpenPlayer(p);
 
-  // Eerst Leeuwarden (start van de route), niet Sneek of Dokkum.
-  p.hand.push('sneek', 'dokkum', 'leeuwarden');
-  const res1 = gameLib.playCard(game, 0, { kind: 'self', card: 'sneek' });
-  assert.strictEqual(res1.ok, false, 'Sneek mag niet vóór Leeuwarden');
-  assert.ok(res1.error.includes('Leeuwarden'), 'foutmelding noemt de verplichte stad: ' + res1.error);
-  assert.strictEqual(gameLib.playCard(game, 0, { kind: 'self', card: 'dokkum' }).ok, false, 'Dokkum mag niet als eerste');
-
+  // Vrije volgorde: Sneek of Dokkum mag ook als eerste gestempeld worden.
+  p.hand.push('sneek', 'dokkum');
   game.turn = 0;
-  assert.strictEqual(gameLib.playCard(game, 0, { kind: 'self', card: 'leeuwarden' }).ok, true);
-  assert.strictEqual(gameLib.nextCity(p), 'sneek');
-
-  // Na Leeuwarden volgt Sneek, niet IJlst.
-  game.turn = 0;
-  p.hand.push('ijlst');
-  const res2 = gameLib.playCard(game, 0, { kind: 'self', card: 'ijlst' });
-  assert.strictEqual(res2.ok, false, 'IJlst mag niet vóór Sneek');
+  const res1 = gameLib.playCard(game, 0, { kind: 'self', card: 'dokkum' });
+  assert.strictEqual(res1.ok, true, 'Dokkum mag als eerste: ' + res1.error);
   game.turn = 0;
   assert.strictEqual(gameLib.playCard(game, 0, { kind: 'self', card: 'sneek' }).ok, true);
-  assert.strictEqual(gameLib.nextCity(p), 'ijlst');
-  assert.strictEqual(gameLib.totalKm(p), 30);
+  assert.strictEqual(gameLib.totalKm(p), 50, 'Dokkum 30 km + Sneek 20 km');
+
+  // Daarna de overige steden in willekeurige volgorde.
+  game.turn = 0;
+  p.hand.push('leeuwarden', 'ijlst');
+  assert.strictEqual(gameLib.playCard(game, 0, { kind: 'self', card: 'ijlst' }).ok, true);
+  game.turn = 0;
+  assert.strictEqual(gameLib.playCard(game, 0, { kind: 'self', card: 'leeuwarden' }).ok, true);
+  assert.strictEqual(p.stamped.length, 4);
+  assert.strictEqual(gameLib.totalKm(p), 70);
 }
 
-function wrongOrderCityMustBeDiscarded() {
+function duplicateCityMustBeDiscarded() {
   const game = freshGame();
   const p = game.players[0];
   startOpenPlayer(p);
-  p.hand.push('dokkum');
-  const res = gameLib.playCard(game, 0, { kind: 'afleggen', card: 'dokkum' });
-  assert.strictEqual(res.ok, true, 'een stad die nog niet aan de beurt is, leg je af');
+  p.hand.push('dokkum', 'dokkum');
+  assert.strictEqual(play0(game, { kind: 'self', card: 'dokkum' }).ok, true);
+  const res = play0(game, { kind: 'self', card: 'dokkum' });
+  assert.strictEqual(res.ok, false, 'een dubbele stad mag niet nogmaals gestempeld worden');
+  assert.ok(res.error.includes('dubbele'), 'foutmelding wijst op afleggen: ' + res.error);
+  game.turn = 0;
+  const res2 = gameLib.playCard(game, 0, { kind: 'afleggen', card: 'dokkum' });
+  assert.strictEqual(res2.ok, true, 'de dubbele kaart leg je af');
   assert.ok(game.discardPile.includes('dokkum'));
 }
 
@@ -177,7 +179,6 @@ function wakRemovesHighestKmStamp() {
   assert.ok(!gameLib.hasStamped(victim, 'franeker'));
   assert.ok(gameLib.hasStamped(victim, 'leeuwarden') && gameLib.hasStamped(victim, 'harlingen'));
   assert.strictEqual(game.discardPile.includes('franeker'), true, 'de ingeleverde kaart gaat naar de aflegstapel');
-  assert.strictEqual(gameLib.nextCity(victim), 'franeker', 'na het Wak moet Franeker opnieuw gestempeld worden');
 }
 
 function wakTieBreakIsDeterministic() {
@@ -213,7 +214,6 @@ function publicStateHidesHands() {
   const tvState = gameLib.publicState(game, null);
   assert.ok(tvState.players.every((p) => p.hand === undefined), 'TV ziet geen handen');
   assert.ok(tvState.players.every((p) => Array.isArray(p.stamped)), 'stempelkaarten zijn openbaar');
-  assert.strictEqual(tvState.players[0].nextCity, 'leeuwarden', 'de eerste stad op de route is Leeuwarden');
   const meState = gameLib.publicState(game, 0);
   assert.ok(Array.isArray(meState.players[0].hand), 'speler ziet de eigen hand');
 }
@@ -254,7 +254,7 @@ function botPlaysLegalGames() {
     const winner = game.players[game.winner];
     assert.strictEqual(winner.stamped.length, 11, 'robot-winnaar heeft alle 11 steden');
     assert.strictEqual(gameLib.totalKm(winner), 200, 'robot-winnaar heeft precies 200 km');
-    assert.deepStrictEqual(winner.stamped, gameLib.CITY_IDS.slice(), 'in de juiste Elfsteden-volgorde');
+    assert.deepStrictEqual([...winner.stamped].sort(), [...gameLib.CITY_IDS].sort(), 'alle 11 verschillende steden');
   }
 }
 
@@ -262,8 +262,8 @@ const tests = [
   deckCountMatchesComposition,
   distancesSumTo200,
   stampingRequiresItGietOan,
-  citiesMustFollowRouteOrder,
-  wrongOrderCityMustBeDiscarded,
+  citiesInAnyOrder,
+  duplicateCityMustBeDiscarded,
   pestCardsBlockUntilRepaired,
   kluunIsSolvedWithItGietOan,
   pestCardsGoToOpponents,

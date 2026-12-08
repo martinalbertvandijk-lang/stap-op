@@ -2,8 +2,8 @@
 
 const gameLib = require('./elfsteden');
 
-// Stempelen mag pas met een open It giet oan! en alleen de volgende stad op
-// de route. Pech wordt eerst opgelost, koplopers worden gepest met Wak en
+// Stempelen mag pas met een open It giet oan!; de steden mogen in willekeurige
+// volgorde. Pech wordt eerst opgelost, koplopers worden gepest met Wak en
 // pechkaarten, en alleen echt nutteloze kaarten worden afgelegd.
 function remedyFor(hazard) {
   if (hazard === 'scheur') return 'veegwagen';
@@ -23,8 +23,8 @@ function chooseAction(game, playerIdx) {
   }
 
   if (top === 'itgietoan') {
-    const next = gameLib.nextCity(p);
-    if (next && p.hand.includes(next)) return { kind: 'self', card: next };
+    const city = p.hand.find((c) => gameLib.isCity(c) && !gameLib.hasStamped(p, c));
+    if (city) return { kind: 'self', card: city };
   }
 
   const attack = attackAction(game, playerIdx);
@@ -55,10 +55,9 @@ function attackAction(game, playerIdx) {
 function discardCard(game, playerIdx) {
   const p = game.players[playerIdx];
   const top = gameLib.statusTop(p);
-  const next = gameLib.nextCity(p);
 
-  const wrongCity = p.hand.find((c) => gameLib.isCity(c) && c !== next);
-  if (wrongCity) return wrongCity;
+  const duplicate = p.hand.find((c) => gameLib.isCity(c) && gameLib.hasStamped(p, c));
+  if (duplicate) return duplicate;
 
   if (p.hand.includes('itgietoan') && top === 'itgietoan') return 'itgietoan';
 

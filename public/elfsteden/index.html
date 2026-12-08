@@ -741,17 +741,14 @@
     status.innerHTML = '';
     status.appendChild(badge('❄️ ' + myP.total + ' / 200 km', 'ink'));
     status.appendChild(startBadge(myP));
-    if (myP.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[myP.hazard], 'off'));
+    if (myP.hazard) status.appendChild(badge('⛔ ' + CARD_NAMES[myP.hazard] + ' → ' + CARD_NAMES[REMEDY_FOR[myP.hazard]], 'off'));
     status.appendChild(badge(myP.stamped.length + ' / 11 steden', 'wind'));
-    if (myP.nextCity && st.phase === 'playing') {
-      status.appendChild(badge('→ volgende: ' + CARD_NAMES[myP.nextCity], 'gold'));
-    }
     if (goldMissingCity(myP)) status.appendChild(badge('✨ Bonkevaart-finish: ' + CARD_NAMES[goldMissingCity(myP)] + ' ontbreekt!', 'gold'));
 
     const goldMe = goldMissingCity(myP);
     const stamps = $('myStamps');
     stamps.innerHTML = '';
-    stamps.appendChild(stempelkaart(myP.stamped, goldMe, myP.nextCity));
+    stamps.appendChild(stempelkaart(myP.stamped, goldMe));
 
     const map = $('myMap');
     if (!map.firstChild || !map.firstChild.update) {
@@ -777,7 +774,7 @@
       badges.className = 'badges';
       badges.appendChild(badge(p.stamped.length + '/11', 'wind'));
       badges.appendChild(startBadge(p, true));
-      if (p.hazard) badges.appendChild(badge('⛔ ' + kortHazard(p.hazard), 'off'));
+      if (p.hazard) badges.appendChild(badge('⛔ ' + kortHazard(p.hazard) + ' → ' + CARD_NAMES[REMEDY_FOR[p.hazard]], 'off'));
       top.append(nm, badges);
       row.appendChild(top);
       row.appendChild(miniStempelkaart(p.stamped, goldMissingCity(p)));
@@ -811,14 +808,25 @@
     row.innerHTML = '';
     $('sheetTitle').textContent = CARD_NAMES[card] + ' — wat wil je doen?';
 
-    // Steden moeten in de Elfsteden-volgorde: laat direct zien of deze kaart
-    // al mag en welke stad er nu aan de beurt is.
     const myP = currentState && currentState.state ? currentState.state.players[me] : null;
-    if (isCity(card) && myP && myP.nextCity && card !== myP.nextCity && myP.startOpen) {
+    sheet.querySelectorAll('.sheet-hint').forEach((h) => h.remove());
+    const addHint = (text) => {
       const hint = document.createElement('p');
+      hint.className = 'sheet-hint';
       hint.style.cssText = 'color:var(--muted);font-size:.9rem;margin:-4px 0 10px';
-      hint.textContent = '→ De steden gaan op volgorde: stempel eerst ' + CARD_NAMES[myP.nextCity] + '.';
+      hint.textContent = text;
       sheet.insertBefore(hint, row);
+    };
+
+    // Uitleg bij de kaart: dubbele stad, of welke pech deze herstelkaart oplost.
+    if (isCity(card) && myP && myP.stamped.includes(card)) {
+      addHint('→ ' + CARD_NAMES[card] + ' staat al op je stempelkaart — leg deze dubbele af.');
+    }
+    if ((card === 'veegwagen' || card === 'slijpmachine') && myP) {
+      const nodig = card === 'veegwagen' ? 'scheur' : 'schaatsen';
+      addHint(myP.hazard === nodig
+        ? 'Je hebt ' + CARD_NAMES[nodig] + '! Speel de ' + CARD_NAMES[card] + ' om verder te kunnen.'
+        : 'De ' + CARD_NAMES[card] + ' werkt alleen als er ' + CARD_NAMES[nodig] + ' bij jou ligt.');
     }
 
     if (isCity(card)) {
@@ -828,9 +836,18 @@
       selfBtn.addEventListener('click', () => doAction({ kind: 'self', card }));
       row.appendChild(selfBtn);
     } else if (card === 'itgietoan') {
+      if (myP && myP.hazard === 'kluun') {
+        addHint('Je hebt een Kluun plek! Roep It giet oan! om verder te mogen stempelen.');
+      }
       const selfBtn = document.createElement('button');
       selfBtn.className = 'primary';
       selfBtn.textContent = 'It giet oan! roepen';
+      selfBtn.addEventListener('click', () => doAction({ kind: 'self', card }));
+      row.appendChild(selfBtn);
+    } else if (card === 'veegwagen' || card === 'slijpmachine') {
+      const selfBtn = document.createElement('button');
+      selfBtn.className = 'primary';
+      selfBtn.textContent = 'Herstellen';
       selfBtn.addEventListener('click', () => doAction({ kind: 'self', card }));
       row.appendChild(selfBtn);
     }
